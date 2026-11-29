@@ -88,7 +88,7 @@ export function Hero() {
                     AUTONOMOUS CORE // ACTIVE
                   </span>
                 </div>
-                <span className="font-mono text-[11px] text-slate-500">ENGINE v0.4.5</span>
+                <span className="font-mono text-[11px] text-slate-500">ENGINE v0.5.0</span>
               </div>
 
               {/* Center Radar Graphic (CSS/SVG Animated) */}

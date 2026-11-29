@@ -80,9 +80,9 @@ const TABS: TabItem[] = [
       "Manage recruiter conversations, track follow-up dates, and maintain momentum through scheduled reminder sequences.",
     image: "/screens/screenshot_outreach.png",
     highlights: [
+      "Screenshot-to-Email AI extraction from job-post images",
       "Contextual recruiter email & LinkedIn templates",
-      "Automated follow-up scheduling",
-      "Audit trail of all outbound communications",
+      "Automated follow-up scheduling & audit trail",
     ],
   },
   {

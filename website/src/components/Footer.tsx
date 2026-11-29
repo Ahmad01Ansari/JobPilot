@@ -35,7 +35,7 @@ export function Footer() {
             </p>
             <div className="flex items-center gap-3 text-xs font-mono text-slate-500 pt-2">
               <span className="h-2 w-2 rounded-full bg-emerald-400" />
-              <span>CORE v0.4.5-beta</span>
+              <span>CORE v0.5.0-beta</span>
               <span>•</span>
               <span>CHANNEL: private-beta</span>
             </div>

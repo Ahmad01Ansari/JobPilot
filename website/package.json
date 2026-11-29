@@ -1,6 +1,6 @@
 {
   "name": "jobpilot-website",
-  "version": "0.4.6-beta",
+  "version": "0.5.0-beta",
   "homepage": "https://jobpilot-automation.vercel.app",
   "private": true,
   "scripts": {

@@ -29,7 +29,7 @@ export function Navbar() {
           </Link>
           <span className="hidden sm:inline-flex items-center gap-1.5 rounded-full border border-orange-safety/30 bg-orange-safety/10 px-2.5 py-0.5 text-xs font-mono font-medium text-orange-400">
             <span className="h-1.5 w-1.5 rounded-full bg-orange-safety animate-pulse" />
-            v0.4.5-beta
+            v0.5.0-beta
           </span>
         </div>
 
@@ -103,7 +103,7 @@ export function Navbar() {
           <div className="flex items-center justify-between pb-2 border-b border-slate-700/50">
             <span className="text-xs font-mono text-slate-400">STATUS: PRIVATE BETA</span>
             <span className="inline-flex items-center gap-1 rounded-full bg-orange-safety/10 px-2 py-0.5 text-xs font-mono text-orange-400">
-              v0.4.5-beta
+              v0.5.0-beta
             </span>
           </div>
           <Link

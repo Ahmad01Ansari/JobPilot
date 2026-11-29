@@ -44,7 +44,7 @@ export function DownloadsSection() {
         {/* Header */}
         <div className="text-center max-w-3xl mx-auto space-y-4">
           <div className="inline-flex items-center gap-2 rounded-full border border-orange-safety/30 bg-orange-safety/10 px-3.5 py-1 text-xs font-mono text-orange-400">
-            OFFICIAL DESKTOP DISTRIBUTION
+            OFFICIAL DESKTOP DISTRIBUTION // v0.5.0-beta
           </div>
           <h2 className="text-3xl sm:text-4xl font-extrabold text-white tracking-tight">
             Download JobPilot for Windows, macOS &amp; Linux
@@ -79,14 +79,14 @@ export function DownloadsSection() {
                   <h3 className="text-xl font-bold text-white flex items-center gap-2">
                     Linux (x86_64)
                   </h3>
-                  <p className="text-xs font-mono text-slate-400">AppImage, .deb, tar.gz</p>
+                  <p className="text-xs font-mono text-slate-400">AppImage &amp; .deb Packages</p>
                 </div>
               </div>
 
               <div className="space-y-2 text-xs font-mono bg-obsidian p-3.5 rounded-xl border border-slate-800">
                 <div className="flex justify-between text-slate-400">
                   <span>PACKAGES:</span>
-                  <span className="text-slate-200">AppImage (137 MB) &amp; .deb (116 MB)</span>
+                  <span className="text-slate-200">AppImage &amp; .deb Installer</span>
                 </div>
                 <div className="flex justify-between text-slate-400">
                   <span>OS SUPPORT:</span>
@@ -101,11 +101,11 @@ export function DownloadsSection() {
               <ul className="space-y-1.5 text-xs text-slate-300">
                 <li className="flex items-center gap-2">
                   <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400 shrink-0" />
-                  <span>Includes offline SQLite WAL engine and local vault</span>
+                  <span>Silent in-app auto-update &amp; SHA-256 verification</span>
                 </li>
                 <li className="flex items-center gap-2">
                   <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400 shrink-0" />
-                  <span>Automated Selenium Chrome/Chromium profile pairing</span>
+                  <span>Offline SQLite WAL engine &amp; local profile vault</span>
                 </li>
               </ul>
             </div>
@@ -163,11 +163,11 @@ export function DownloadsSection() {
               <ul className="space-y-1.5 text-xs text-slate-300">
                 <li className="flex items-center gap-2">
                   <CheckCircle2 className="h-3.5 w-3.5 text-cyan-400 shrink-0" />
-                  <span>Native Windows taskbar and system tray integration</span>
+                  <span>Silent in-app auto-update &amp; Windows Credential Manager</span>
                 </li>
                 <li className="flex items-center gap-2">
                   <CheckCircle2 className="h-3.5 w-3.5 text-cyan-400 shrink-0" />
-                  <span>Windows Credential Manager secrets protection</span>
+                  <span>Native Windows taskbar and system tray integration</span>
                 </li>
               </ul>
             </div>
@@ -225,11 +225,11 @@ export function DownloadsSection() {
               <ul className="space-y-1.5 text-xs text-slate-300">
                 <li className="flex items-center gap-2">
                   <CheckCircle2 className="h-3.5 w-3.5 text-violet-400 shrink-0" />
-                  <span>Native Cocoa backend, Retina scaling &amp; dark mode</span>
+                  <span>In-app .zip auto-update &amp; Gatekeeper first-launch guide</span>
                 </li>
                 <li className="flex items-center gap-2">
                   <CheckCircle2 className="h-3.5 w-3.5 text-violet-400 shrink-0" />
-                  <span>Encrypted local SQLite vault &amp; macOS Chrome automation</span>
+                  <span>Native Cocoa backend, Retina scaling &amp; dark mode</span>
                 </li>
               </ul>
             </div>
