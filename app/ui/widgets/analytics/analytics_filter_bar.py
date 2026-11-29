@@ -30,7 +30,7 @@ class AnalyticsFilterBar(QFrame):
 
     def __init__(self, parent: Optional[QWidget] = None):
         super().__init__(parent)
-        self.current_filter = AnalyticsFilter(date_preset="30D")
+        self.current_filter = AnalyticsFilter(date_preset="ALL")
         self._preset_buttons: dict[str, QPushButton] = {}
         self._last_refresh_time = datetime.now()
         self._setup_ui()
@@ -92,6 +92,9 @@ class AnalyticsFilterBar(QFrame):
             "Indeed",
             "Foundit",
             "Glassdoor",
+            "InstaHyre",
+            "Wellfound",
+            "Unstop",
             "Manual",
         ])
         self.combo_platform.setFixedHeight(28)

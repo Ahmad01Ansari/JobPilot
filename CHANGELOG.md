@@ -6,6 +6,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [0.5.0-beta] — 2026-11-29
+
+### Multimodal Screenshot-to-Email Outreach, 5 New Job Platforms, Cross-Platform Hardening & Silent Auto-Update
+
+#### Added
+- **Multimodal Screenshot-to-Email Outreach (`modules/ai/vision_outreach.py`, `PilotService`, `PilotComposer`)**:
+  - Paste (`Ctrl+V`) or attach (`+ Image`) multiple job-post screenshots directly in the AI Pilot Command Center.
+  - Base64 multimodal extraction via configured Gemini, OpenAI/Groq, or local Ollama vision models (with automatic fallback and zero local OCR dependencies).
+  - Interactive **Email Application Preview & Approval** card (`Approve & Send` / `Cancel`, plus recipient email prompt fallback if missing in screenshot) with mandatory `Regards` signature block (`Name`, `Phone`, `Email`, `LinkedIn`, `GitHub`) and duplicate-send protection.
+- **5 New Job Platforms & Profile Sync Engines**:
+  - Added `InstaHyre`, `Wellfound`, `Unstop`, `Internshala`, and `Hirist` automation engines, `profile_sync` workflows, `Run <Platform>` / `Setup <Platform> Profile` Pilot tags, and platform brand icons.
+- **Cross-Platform Silent Auto-Updater & Per-User Installers**:
+  - Added per-user Windows Inno Setup installer (`scripts/installer_windows.iss`) with Start Menu/Desktop shortcuts, `/VERYSILENT /CLOSEAPPLICATIONS /RESTARTAPPLICATIONS`, and CI `SHA256SUMS.txt` generation.
+  - Added macOS architecture-matched `.zip` + `ditto` atomic `.app` auto-updater and improved `.dmg` Finder drag-and-drop instructions (`scripts/build_macos.sh`).
+  - Added Linux install-type detection (`.AppImage` / `.tar.gz` / `.deb`) with atomic PID-wait self-update scripts.
+  - Added automatic `Install Now` / `Later` startup update prompt in `MainWindow` + `UpdateDialog` with background fail-closed SHA-256 verification.
+
+#### Fixed & Hardened
+- **Gmail Duplicate Thread Fix**: Updated `GenericSmtpImapProvider.append_to_label()` to `IMAP COPY` the existing `[Gmail]/Sent Mail` message by `Message-ID` instead of `IMAP APPEND`ing a duplicate copy.
+- **Cross-Platform & Security Hardening**: Magic-byte image validation, CRLF header stripping, 30s AI timeouts, `PromptSecurityGuard` framing, `PlatformService` writable `AppPaths` `profile.json` in frozen builds, `MainWindow.closeEvent()` teardown for all view `QThread` workers, Windows `CREATE_NO_WINDOW` / UTF-8 subprocess flags, and `127.0.0.1` local Ollama probing.
+
+---
+
 ## [0.4.9-beta] — 2026-11-22
 
 ### Cross-Platform Auto-Update System, Foundit Redirect & URL Extraction, and Telemetry Real-Time Sync

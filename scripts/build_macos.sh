@@ -74,15 +74,59 @@ echo "Created dist/${ZIP_NAME}"
 DMG_NAME="JobPilot-${APP_VERSION}-macos-${ARCH}.dmg"
 echo "Creating macOS DMG installer..."
 
-# Prepare staging folder for DMG with Applications symlink
+# Prepare staging folder for DMG with Applications symlink and install guide
 DMG_STAGE="dist/dmg_stage"
 rm -rf "$DMG_STAGE"
 mkdir -p "$DMG_STAGE"
 cp -R "dist/JobPilot.app" "$DMG_STAGE/"
 ln -s /Applications "$DMG_STAGE/Applications"
+cat > "$DMG_STAGE/HOW TO INSTALL.txt" <<'EOF'
+JobPilot Desktop — macOS Installation
+
+1. Drag "JobPilot.app" into the "Applications" folder right next to it.
+2. Open JobPilot from your Applications folder (or Spotlight).
+3. First-time Gatekeeper notice (if shown):
+   Open System Settings -> Privacy & Security -> scroll down and click "Open Anyway" for JobPilot.
+4. Future updates will install automatically inside the app when you click "Install Now".
+EOF
 
 if command -v hdiutil >/dev/null 2>&1; then
-    hdiutil create -volname "JobPilot" -srcfolder "$DMG_STAGE" -ov -format UDZO "dist/${DMG_NAME}"
+    RW_DMG="dist/JobPilot-temp-rw.dmg"
+    rm -f "$RW_DMG"
+    hdiutil create -volname "JobPilot" -srcfolder "$DMG_STAGE" -ov -format UDRW "$RW_DMG"
+
+    # Attempt Finder icon-view arrangement when GUI session is available; safe fallback in headless CI
+    if command -v osascript >/dev/null 2>&1; then
+        MOUNT_DIR="/Volumes/JobPilot"
+        if hdiutil attach -readwrite -noverify -noautoopen "$RW_DMG" >/dev/null 2>&1; then
+            osascript <<'APPLESCRIPT' || true
+tell application "Finder"
+    tell disk "JobPilot"
+        open
+        set current view of container window to icon view
+        set toolbar visible of container window to false
+        set statusbar visible of container window to false
+        set the bounds of container window to {200, 120, 760, 460}
+        set viewOptions to the icon view options of container window
+        set arrangement of viewOptions to not arranged
+        set icon size of viewOptions to 96
+        set position of item "JobPilot.app" of container window to {150, 170}
+        set position of item "Applications" of container window to {410, 170}
+        set position of item "HOW TO INSTALL.txt" of container window to {280, 290}
+        close
+        open
+        update without registering applications
+        delay 1
+    end tell
+end tell
+APPLESCRIPT
+            sync
+            hdiutil detach "$MOUNT_DIR" -quiet || hdiutil detach "$MOUNT_DIR" -force -quiet || true
+        fi
+    fi
+
+    hdiutil convert "$RW_DMG" -format UDZO -imagekey zlib-level=9 -ov -o "dist/${DMG_NAME}"
+    rm -f "$RW_DMG"
     rm -rf "$DMG_STAGE"
     echo "Created dist/${DMG_NAME}"
 else

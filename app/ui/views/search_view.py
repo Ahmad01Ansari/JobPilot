@@ -331,7 +331,7 @@ class SearchView(QWidget):
         keywords = self.tag_search_terms.get_tags()
         location = self.txt_location.text().strip()
         sync_all = self.chk_apply_all_platforms.isChecked()
-        platforms = ["LinkedIn", "Naukri", "Indeed", "Foundit", "Glassdoor"] if sync_all else [self.cmb_platform.currentText()]
+        platforms = ["LinkedIn", "Naukri", "Indeed", "Foundit", "Glassdoor", "InstaHyre", "Wellfound", "Unstop"] if sync_all else [self.cmb_platform.currentText()]
         date_posted = self.cmb_date_posted.currentText()
         easy_apply = self.chk_easy_apply.isChecked()
         exp = self.spn_experience.value()

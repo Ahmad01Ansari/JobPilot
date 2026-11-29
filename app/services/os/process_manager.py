@@ -90,6 +90,7 @@ class ProcessManager:
                     capture_output=True,
                     timeout=5,
                     check=False,
+                    creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
                 )
                 time.sleep(0.2)
                 return not cls.is_pid_alive(pid)

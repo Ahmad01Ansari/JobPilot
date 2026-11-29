@@ -234,6 +234,25 @@ class LinkedInPlatform(BasePlatformApplier):
         print_lg("[LinkedInPlatform] Authentication not completed. Halting run to prevent unauthenticated access.")
         return False
 
+    def sync_profile(self) -> Dict[str, Any]:
+        """Synchronizes JobPilot profile sections onto LinkedIn idempotently."""
+        if not self.browser:
+            self.initialize()
+        elif not getattr(self.browser, "driver", None):
+            self.browser.start()
+        from platforms.linkedin.profile_sync import LinkedInProfileSync
+
+        sync_res = LinkedInProfileSync(self.browser, user_id=self.user_id).sync_profile()
+        return {
+            "platform": "linkedin",
+            "mode": "setup_profile",
+            "status": "completed" if not sync_res.errors else "completed_with_warnings",
+            "updated_fields": list(sync_res.updated_fields),
+            "skipped_fields": list(sync_res.skipped_fields),
+            "errors": list(sync_res.errors),
+            "verified": sync_res.verified,
+        }
+
     def search_and_apply(
         self,
         stop_check: Optional[Callable[[], bool]] = None,
@@ -264,16 +283,22 @@ class LinkedInPlatform(BasePlatformApplier):
         import subprocess
         print_lg("[LinkedInPlatform] Starting LinkedIn automation engine...")
         cmd = [sys.executable, "-u", "runAiBot.py", "--platform", "linkedin"]
-        preexec = os.setsid if hasattr(os, "setsid") else None
-        proc = subprocess.Popen(
-            cmd,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT,
-            text=True,
-            bufsize=1,
-            universal_newlines=True,
-            preexec_fn=preexec,
-        )
+        env = os.environ.copy()
+        env["PYTHONIOENCODING"] = "utf-8"
+        popen_kwargs: Dict[str, Any] = {
+            "stdout": subprocess.PIPE,
+            "stderr": subprocess.STDOUT,
+            "text": True,
+            "encoding": "utf-8",
+            "errors": "replace",
+            "bufsize": 1,
+            "env": env,
+        }
+        if os.name == "nt":
+            popen_kwargs["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+        else:
+            popen_kwargs["start_new_session"] = True
+        proc = subprocess.Popen(cmd, **popen_kwargs)
         self._active_proc = proc
 
         import queue
@@ -731,6 +756,26 @@ class NaukriPlatform(BasePlatformApplier):
         print_lg("[NaukriPlatform] Authentication not completed. Halting run to prevent unauthenticated access.")
         return False
 
+    def sync_profile(self) -> Dict[str, Any]:
+        """Synchronizes JobPilot profile & resume onto Naukri idempotently."""
+        if not self.browser:
+            self.initialize()
+        elif not getattr(self.browser, "driver", None):
+            self.browser.start()
+        from platforms.naukri.profile_sync import NaukriProfileSync
+
+        sync_res = NaukriProfileSync(self.browser, user_id=self.user_id).sync_profile()
+        return {
+            "platform": "naukri",
+            "mode": "setup_profile",
+            "status": "completed" if not sync_res.errors else "completed_with_warnings",
+            "updated_fields": list(sync_res.updated_fields),
+            "skipped_fields": list(sync_res.skipped_fields),
+            "errors": list(sync_res.errors),
+            "resume_uploaded": sync_res.resume_uploaded,
+            "verified": sync_res.verified,
+        }
+
     def search_and_apply(self, stop_check: Optional[Callable[[], bool]] = None) -> Dict[str, Any]:
         """Executes search rotation and application pipeline on Naukri."""
         if not self.rotator:
@@ -978,6 +1023,26 @@ class IndeedPlatform(BasePlatformApplier):
         print_lg("[IndeedPlatform] Authentication not completed. Halting run to prevent unauthenticated access.")
         return False
 
+    def sync_profile(self) -> Dict[str, Any]:
+        """Synchronizes JobPilot profile & resume onto Indeed idempotently."""
+        if not self.browser:
+            self.initialize()
+        elif not getattr(self.browser, "driver", None):
+            self.browser.start()
+        from platforms.indeed.profile_sync import IndeedProfileSync
+
+        sync_res = IndeedProfileSync(self.browser, user_id=self.user_id).sync_profile()
+        return {
+            "platform": "indeed",
+            "mode": "setup_profile",
+            "status": "completed" if not sync_res.errors else "completed_with_warnings",
+            "updated_fields": list(sync_res.updated_fields),
+            "skipped_fields": list(sync_res.skipped_fields),
+            "errors": list(sync_res.errors),
+            "resume_uploaded": sync_res.resume_uploaded,
+            "verified": sync_res.verified,
+        }
+
     def search_and_apply(self, stop_check: Optional[Callable[[], bool]] = None) -> Dict[str, Any]:
         """Executes search rotation and application pipeline on Indeed."""
         if not self.rotator:
@@ -1208,6 +1273,26 @@ class FounditPlatform(BasePlatformApplier):
         print_lg("[FounditPlatform] Authentication not completed. Halting run to prevent unauthenticated access.")
         return False
 
+    def sync_profile(self) -> Dict[str, Any]:
+        """Synchronizes JobPilot profile & resume onto Foundit idempotently."""
+        if not self.browser:
+            self.initialize()
+        elif not getattr(self.browser, "driver", None):
+            self.browser.start()
+        from platforms.foundit.profile_sync import FounditProfileSync
+
+        sync_res = FounditProfileSync(self.browser, user_id=self.user_id).sync_profile()
+        return {
+            "platform": "foundit",
+            "mode": "setup_profile",
+            "status": "completed" if not sync_res.errors else "completed_with_warnings",
+            "updated_fields": list(sync_res.updated_fields),
+            "skipped_fields": list(sync_res.skipped_fields),
+            "errors": list(sync_res.errors),
+            "resume_uploaded": sync_res.resume_uploaded,
+            "verified": sync_res.verified,
+        }
+
     def search_and_apply(
         self,
         stop_check: Optional[Callable[[], bool]] = None,
@@ -1403,6 +1488,26 @@ class GlassdoorPlatform(BasePlatformApplier):
         print_lg("[GlassdoorPlatform] Authentication not completed. Halting run.")
         return False
 
+    def sync_profile(self) -> Dict[str, Any]:
+        """Synchronizes JobPilot profile & resume onto Glassdoor idempotently."""
+        if not self.browser:
+            self.initialize()
+        elif not getattr(self.browser, "driver", None):
+            self.browser.start()
+        from platforms.glassdoor.profile_sync import GlassdoorProfileSync
+
+        sync_res = GlassdoorProfileSync(self.browser, user_id=self.user_id).sync_profile()
+        return {
+            "platform": "glassdoor",
+            "mode": "setup_profile",
+            "status": "completed" if not sync_res.errors else "completed_with_warnings",
+            "updated_fields": list(sync_res.updated_fields),
+            "skipped_fields": list(sync_res.skipped_fields),
+            "errors": list(sync_res.errors),
+            "resume_uploaded": sync_res.resume_uploaded,
+            "verified": sync_res.verified,
+        }
+
     def search_and_apply(
         self,
         stop_check: Optional[Callable[[], bool]] = None,
@@ -1511,7 +1616,7 @@ class UniversalPlatform(BasePlatformApplier):
 
             def _cli_on_review(orch, analysis, fill_res):
                 print("\n=======================================================")
-                print("📋 MANDATORY PRE-SUBMISSION HUMAN REVIEW GATE")
+                print("MANDATORY PRE-SUBMISSION HUMAN REVIEW GATE")
                 print("=======================================================")
                 print(f"Target: {self.job_title or 'Target Role'} @ {self.company or 'Target Company'}")
                 print(f"URL: {self.target_url}")
@@ -1645,8 +1750,9 @@ class PlatformRouter:
         self,
         stop_check: Optional[Callable[[], bool]] = None,
         log_callback: Optional[Callable[[str], None]] = None,
+        mode: Optional[str] = None,
     ) -> Dict[str, Any]:
-        """Runs LinkedIn platform automation."""
+        """Runs LinkedIn platform automation or profile setup."""
         print_lg("\n======================================================================")
         print_lg("LAUNCHING PLATFORM: LINKEDIN")
         print_lg("======================================================================\n")
@@ -1657,6 +1763,9 @@ class PlatformRouter:
             except TypeError:
                 login_ok = self.linkedin_platform.login()
             if login_ok:
+                resolved_mode = (mode or "").strip().lower()
+                if resolved_mode == "setup_profile":
+                    return self.linkedin_platform.sync_profile()
                 try:
                     return self.linkedin_platform.search_and_apply(stop_check=stop_check, log_callback=log_callback)
                 except TypeError:
@@ -1668,8 +1777,9 @@ class PlatformRouter:
     def run_naukri(
         self,
         stop_check: Optional[Callable[[], bool]] = None,
+        mode: Optional[str] = None,
     ) -> Dict[str, Any]:
-        """Runs Naukri platform automation."""
+        """Runs Naukri platform automation or profile setup."""
         print_lg("\n======================================================================")
         print_lg("LAUNCHING PLATFORM: NAUKRI.COM")
         print_lg("======================================================================\n")
@@ -1678,6 +1788,8 @@ class PlatformRouter:
                 self.naukri_platform = NaukriPlatform(ai_client=self.ai_client, tracker=self.tracker, user_id=self.user_id)
             self.naukri_platform.initialize()
             if self.naukri_platform.login():
+                if (mode or "").strip().lower() == "setup_profile":
+                    return self.naukri_platform.sync_profile()
                 try:
                     return self.naukri_platform.search_and_apply(stop_check=stop_check)
                 except TypeError:
@@ -1689,8 +1801,9 @@ class PlatformRouter:
     def run_indeed(
         self,
         stop_check: Optional[Callable[[], bool]] = None,
+        mode: Optional[str] = None,
     ) -> Dict[str, Any]:
-        """Runs Indeed platform automation."""
+        """Runs Indeed platform automation or profile setup."""
         print_lg("\n======================================================================")
         print_lg("LAUNCHING PLATFORM: INDEED")
         print_lg("======================================================================\n")
@@ -1699,6 +1812,8 @@ class PlatformRouter:
                 self.indeed_platform = IndeedPlatform(ai_client=self.ai_client, tracker=self.tracker, user_id=self.user_id)
             self.indeed_platform.initialize()
             if self.indeed_platform.login():
+                if (mode or "").strip().lower() == "setup_profile":
+                    return self.indeed_platform.sync_profile()
                 return self.indeed_platform.search_and_apply(stop_check=stop_check)
             return {"platform": "indeed", "status": "login_failed"}
         finally:
@@ -1709,8 +1824,9 @@ class PlatformRouter:
         self,
         stop_check: Optional[Callable[[], bool]] = None,
         log_callback: Optional[Callable[[str], None]] = None,
+        mode: Optional[str] = None,
     ) -> Dict[str, Any]:
-        """Runs Foundit platform automation."""
+        """Runs Foundit platform automation or profile setup."""
         print_lg("\n======================================================================")
         print_lg("LAUNCHING PLATFORM: FOUNDIT (MONSTER INDIA)")
         print_lg("======================================================================\n")
@@ -1719,6 +1835,8 @@ class PlatformRouter:
                 self.foundit_platform = FounditPlatform(ai_client=self.ai_client, tracker=self.tracker, user_id=self.user_id)
             self.foundit_platform.initialize()
             if self.foundit_platform.login():
+                if (mode or "").strip().lower() == "setup_profile":
+                    return self.foundit_platform.sync_profile()
                 return self.foundit_platform.search_and_apply(stop_check=stop_check, log_callback=log_callback)
             return {"platform": "foundit", "status": "login_failed"}
         finally:
@@ -1758,19 +1876,132 @@ class PlatformRouter:
         self,
         stop_check: Optional[Callable[[], bool]] = None,
         log_callback: Optional[Callable[[str], None]] = None,
+        mode: Optional[str] = None,
     ) -> Dict[str, Any]:
-        """Runs Glassdoor automation."""
+        """Runs Glassdoor automation or profile setup."""
         print_lg("\n======================================================================")
         print_lg("LAUNCHING PLATFORM: GLASSDOOR")
         print_lg("======================================================================\n")
         try:
             self.glassdoor_platform.initialize()
             if self.glassdoor_platform.login():
+                if (mode or "").strip().lower() == "setup_profile":
+                    return self.glassdoor_platform.sync_profile()
                 return self.glassdoor_platform.search_and_apply(stop_check=stop_check, log_callback=log_callback)
             return {"platform": "glassdoor", "status": "login_failed"}
         finally:
             if hasattr(self, "glassdoor_platform") and self.glassdoor_platform:
                 self.glassdoor_platform.close()
+
+    def run_instahyre(
+        self,
+        mode: Optional[str] = None,
+        stop_check: Optional[Callable[[], bool]] = None,
+        log_callback: Optional[Callable[[str], None]] = None,
+    ) -> Dict[str, Any]:
+        """Runs InstaHyre automation in 'apply_jobs' or 'setup_profile' mode."""
+        print_lg("\n======================================================================")
+        print_lg("LAUNCHING PLATFORM: INSTAHYRE")
+        print_lg("======================================================================\n")
+        from platforms.instahyre import InstahyreRotator
+
+        rotator = InstahyreRotator(
+            automation_bridge=getattr(self, "automation_bridge", None),
+            user_id=getattr(self, "user_id", 1),
+        )
+        try:
+            return rotator.run(mode=mode, stop_check=stop_check)
+        finally:
+            if rotator.browser:
+                rotator.browser.close()
+
+    def run_unstop(
+        self,
+        mode: Optional[str] = None,
+        stop_check: Optional[Callable[[], bool]] = None,
+        log_callback: Optional[Callable[[str], None]] = None,
+    ) -> Dict[str, Any]:
+        """Runs Unstop automation in 'apply_jobs' or 'setup_profile' mode."""
+        print_lg("\n======================================================================")
+        print_lg("LAUNCHING PLATFORM: UNSTOP")
+        print_lg("======================================================================\n")
+        from platforms.unstop import UnstopRotator
+
+        rotator = UnstopRotator(
+            automation_bridge=getattr(self, "automation_bridge", None),
+            user_id=getattr(self, "user_id", 1),
+        )
+        try:
+            return rotator.run(mode=mode, stop_check=stop_check)
+        finally:
+            if rotator.browser:
+                rotator.browser.close()
+
+    def run_internshala(
+        self,
+        mode: Optional[str] = None,
+        stop_check: Optional[Callable[[], bool]] = None,
+        log_callback: Optional[Callable[[str], None]] = None,
+    ) -> Dict[str, Any]:
+        """Runs Internshala automation in 'apply_jobs' or 'setup_profile' mode."""
+        print_lg("\n======================================================================")
+        print_lg("LAUNCHING PLATFORM: INTERNSHALA")
+        print_lg("======================================================================\n")
+        from platforms.internshala import InternshalaRotator
+
+        rotator = InternshalaRotator(
+            automation_bridge=getattr(self, "automation_bridge", None),
+            user_id=getattr(self, "user_id", 1),
+        )
+        try:
+            return rotator.run(mode=mode, stop_check=stop_check)
+        finally:
+            if rotator.browser:
+                rotator.browser.close()
+
+    def run_hirist(
+        self,
+        mode: Optional[str] = None,
+        stop_check: Optional[Callable[[], bool]] = None,
+        log_callback: Optional[Callable[[str], None]] = None,
+    ) -> Dict[str, Any]:
+        """Runs Hirist automation in 'apply_jobs' or 'setup_profile' mode."""
+        print_lg("\n======================================================================")
+        print_lg("LAUNCHING PLATFORM: HIRIST")
+        print_lg("======================================================================\n")
+        from platforms.hirist import HiristRotator
+
+        rotator = HiristRotator(
+            automation_bridge=getattr(self, "automation_bridge", None),
+            user_id=getattr(self, "user_id", 1),
+        )
+        try:
+            return rotator.run(mode=mode, stop_check=stop_check)
+        finally:
+            if rotator.browser:
+                rotator.browser.close()
+
+    def run_wellfound(
+        self,
+        mode: Optional[str] = None,
+        stop_check: Optional[Callable[[], bool]] = None,
+        log_callback: Optional[Callable[[str], None]] = None,
+    ) -> Dict[str, Any]:
+        """Runs Wellfound automation in 'apply_jobs' or 'setup_profile' mode."""
+        print_lg("\n======================================================================")
+        print_lg("LAUNCHING PLATFORM: WELLFOUND")
+        print_lg("======================================================================\n")
+        from platforms.wellfound import WellfoundRotator
+
+        rotator = WellfoundRotator(
+            automation_bridge=getattr(self, "automation_bridge", None),
+            user_id=getattr(self, "user_id", 1),
+        )
+        try:
+            return rotator.run(mode=mode, stop_check=stop_check)
+        finally:
+            if rotator.browser:
+                rotator.browser.close()
 
     def run_all(
         self,

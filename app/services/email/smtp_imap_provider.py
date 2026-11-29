@@ -438,31 +438,65 @@ class GenericSmtpImapProvider(EmailProvider):
                     pass
 
     def append_to_label(self, message: EmailMessageDTO, label_name: str) -> bool:
-        """Appends the message to the specified IMAP label/mailbox (e.g. RPA-Developer-Application)."""
+        """Labels the sent message in IMAP without duplicating it in Gmail threads."""
         if not (self.imap_host and self.imap_user and self.imap_password and label_name):
             return False
         client = None
         try:
-            mime_msg = self.build_mime_message(message)
-            msg_bytes = mime_msg.as_bytes()
             if self.imap_use_ssl:
                 client = imaplib.IMAP4_SSL(self.imap_host, self.imap_port, timeout=self.timeout)
             else:
                 client = imaplib.IMAP4(self.imap_host, self.imap_port, timeout=self.timeout)
             client.login(self.imap_user, self.imap_password)
-            date_time = imaplib.Time2Internaldate(time.time())
-            clean_label = label_name.strip().strip('"')
-            typ, _ = client.append(f'"{clean_label}"', r'(\Seen)', date_time, msg_bytes)
-            if typ != "OK":
-                # Create the label mailbox if it doesn't exist yet
+            clean_label = re.sub(r'["\\\r\n]+', "", label_name).strip()
+
+            # Ensure target label/mailbox exists
+            sel_typ, _ = client.select(f'"{clean_label}"', readonly=True)
+            if sel_typ != "OK":
                 client.create(f'"{clean_label}"')
-                typ, _ = client.append(f'"{clean_label}"', r'(\Seen)', date_time, msg_bytes)
+
+            # Prefer IMAP COPY from Sent folder by exact Message-ID so Gmail applies
+            # the label to the existing sent message instead of creating a duplicate.
+            sent_res = self._sent_tokens.get(message.send_token) if message.send_token else None
+            raw_msg_id = (sent_res.provider_message_id if sent_res else None) or ""
+            sent_msg_id = re.sub(r'["\\\r\n]+', "", raw_msg_id).strip()
+            is_gmail = "gmail" in (self.imap_host or "").lower()
+
+            if sent_msg_id:
+                sent_folders = ['"[Gmail]/Sent Mail"', '"Sent"', '"Sent Items"', '"INBOX.Sent"']
+                for folder in sent_folders:
+                    f_typ, _ = client.select(folder, readonly=True)
+                    if f_typ != "OK":
+                        continue
+                    for attempt in range(2):
+                        s_typ, data = client.search(None, f'(HEADER Message-ID "{sent_msg_id}")')
+                        ids = data[0].split() if s_typ == "OK" and data and data[0] else []
+                        if ids:
+                            c_typ, _ = client.copy(ids[-1], f'"{clean_label}"')
+                            if c_typ == "OK":
+                                return True
+                        if attempt == 0 and is_gmail:
+                            time.sleep(0.5)
+
+            # Gmail SMTP already saves a copy in Sent Mail; never APPEND a duplicate copy.
+            if is_gmail:
+                logger.info("Skipped IMAP APPEND on Gmail for '%s' to avoid duplicate thread message", clean_label)
+                return False
+
+            mime_msg = self.build_mime_message(message)
+            msg_bytes = mime_msg.as_bytes()
+            date_time = imaplib.Time2Internaldate(time.time())
+            typ, _ = client.append(f'"{clean_label}"', r'(\Seen)', date_time, msg_bytes)
             return typ == "OK"
         except Exception as e:
             logger.warning("Failed to append message to IMAP label '%s': %s", label_name, e)
             return False
         finally:
             if client:
+                try:
+                    client.close()
+                except Exception:
+                    pass
                 try:
                     client.logout()
                 except Exception:

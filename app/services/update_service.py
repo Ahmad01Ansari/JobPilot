@@ -49,6 +49,7 @@ class UpdateInfo:
     published_at: str
     is_prerelease: bool
     asset: Optional[ReleaseAsset] = None
+    sha256_url: Optional[str] = None
 
 
 def normalize_version(version_str: str) -> str:
@@ -181,6 +182,11 @@ class UpdateService:
         # Resolve asset matching the current client operating system
         raw_assets = release_data.get("assets", [])
         best_asset = self.get_best_asset_for_platform(raw_assets)
+        sha256_url = None
+        for item in raw_assets:
+            if str(item.get("name", "")).upper() in ("SHA256SUMS.TXT", "SHA256SUMS"):
+                sha256_url = item.get("browser_download_url")
+                break
 
         info = UpdateInfo(
             version=remote_version,
@@ -191,6 +197,7 @@ class UpdateService:
             published_at=release_data.get("published_at", ""),
             is_prerelease=bool(release_data.get("prerelease", False)),
             asset=best_asset,
+            sha256_url=sha256_url,
         )
 
         self._cached_update = info
@@ -205,22 +212,37 @@ class UpdateService:
         platform_matchers = []
         if AppPaths.is_windows():
             platform_matchers = [
+                lambda name: name.lower().endswith(".exe") and "setup" in name.lower(),
                 lambda name: name.endswith("-windows-x64.zip") or name.endswith("-win64.zip"),
-                lambda name: name.endswith(".exe") and "setup" in name.lower(),
                 lambda name: name.endswith(".zip") and "windows" in name.lower(),
                 lambda name: name.endswith(".zip"),
             ]
         elif AppPaths.is_linux():
-            platform_matchers = [
-                lambda name: name.endswith(".AppImage"),
-                lambda name: name.endswith(".deb"),
-                lambda name: name.endswith(".tar.gz") and "linux" in name.lower(),
-            ]
+            is_appimage = bool(os.environ.get("APPIMAGE"))
+            exe_str = str(Path(sys.executable).resolve()) if getattr(sys, "frozen", False) else ""
+            is_deb_install = bool(exe_str.startswith(("/usr/", "/opt/")))
+            is_portable_tar = bool(getattr(sys, "frozen", False) and not is_appimage and not is_deb_install)
+
+            m_appimage = lambda name: name.endswith(".AppImage")
+            m_deb = lambda name: name.endswith(".deb")
+            m_tar = lambda name: name.endswith(".tar.gz") and "linux" in name.lower()
+
+            if is_deb_install:
+                platform_matchers = [m_deb, m_appimage, m_tar]
+            elif is_portable_tar:
+                platform_matchers = [m_tar, m_appimage, m_deb]
+            else:
+                platform_matchers = [m_appimage, m_deb, m_tar]
         elif AppPaths.is_macos():
+            import platform
+            arch = platform.machine().lower()
+            arch_tag = "arm64" if "arm" in arch or "aarch64" in arch else "x86_64"
             platform_matchers = [
-                lambda name: name.endswith(".dmg"),
-                lambda name: name.endswith(".zip") and "macos" in name.lower(),
-                lambda name: name.endswith(".zip"),
+                lambda name, at=arch_tag: name.lower().endswith(".zip") and "macos" in name.lower() and at in name.lower(),
+                lambda name: name.lower().endswith(".zip") and "macos" in name.lower(),
+                lambda name, at=arch_tag: name.lower().endswith(".dmg") and at in name.lower(),
+                lambda name: name.lower().endswith(".dmg"),
+                lambda name: name.lower().endswith(".zip"),
             ]
 
         for matcher in platform_matchers:
@@ -305,6 +327,42 @@ class UpdateService:
                 target_file.unlink(missing_ok=True)
             return None
 
+    def verify_asset_sha256(self, file_path: Path, sha256_url: Optional[str]) -> bool:
+        """Verify downloaded asset SHA-256 against SHA256SUMS.txt (fail-closed when sha256_url is given)."""
+        if not sha256_url:
+            return True
+        if not file_path.is_file():
+            return False
+        try:
+            import hashlib
+            req = urllib.request.Request(sha256_url, headers={"User-Agent": f"JobPilot-Desktop/{self.current_version}"})
+            with urllib.request.urlopen(req, timeout=10) as resp:
+                sums_text = resp.read().decode("utf-8", errors="replace")
+            expected_hash = None
+            target_name = file_path.name.lower()
+            for line in sums_text.splitlines():
+                parts = line.strip().split()
+                if len(parts) >= 2:
+                    entry_name = Path(parts[-1].lstrip("*")).name.lower()
+                    if entry_name == target_name:
+                        expected_hash = parts[0].strip().lower()
+                        break
+            if not expected_hash:
+                logger.error("[UpdateService] No SHA-256 entry found for %s in SHA256SUMS.txt", file_path.name)
+                return False
+            h = hashlib.sha256()
+            with open(file_path, "rb") as f:
+                for chunk in iter(lambda: f.read(65536), b""):
+                    h.update(chunk)
+            actual = h.hexdigest().lower()
+            if actual != expected_hash:
+                logger.error("[UpdateService] SHA-256 mismatch for %s: expected=%s actual=%s", file_path.name, expected_hash, actual)
+                return False
+            return True
+        except Exception as exc:
+            logger.error("[UpdateService] Could not verify SHA-256 checksum: %s", exc)
+            return False
+
     def apply_update(self, downloaded_asset_path: Path) -> Tuple[bool, str]:
         """Dispatches OS-specific non-destructive installation and prepares restart.
 
@@ -316,33 +374,103 @@ class UpdateService:
         file_name = downloaded_asset_path.name.lower()
 
         # ---------------------------------------------------------------------
-        # Linux AppImage Direct Replacement
+        # Linux AppImage / Tarball / .deb Replacement
         # ---------------------------------------------------------------------
-        if AppPaths.is_linux() and file_name.endswith(".appimage"):
-            try:
-                # Ensure execution permission
-                AppPaths.safe_set_permissions(downloaded_asset_path, 0o755)
+        if AppPaths.is_linux():
+            import shlex
+            pid = os.getpid()
+            if file_name.endswith(".appimage"):
+                try:
+                    AppPaths.safe_set_permissions(downloaded_asset_path, 0o755)
+                    current_appimage = os.environ.get("APPIMAGE")
+                    if current_appimage and os.path.exists(current_appimage):
+                        swap_sh = self.get_updates_directory() / "swap_appimage.sh"
+                        with open(swap_sh, "w", encoding="utf-8") as f:
+                            f.write(
+                                f"""#!/bin/sh
+set -e
+while kill -0 {pid} 2>/dev/null; do
+    sleep 0.3
+done
+mv -f {shlex.quote(str(downloaded_asset_path))} {shlex.quote(str(current_appimage))}
+chmod +x {shlex.quote(str(current_appimage))}
+nohup {shlex.quote(str(current_appimage))} >/dev/null 2>&1 &
+"""
+                            )
+                        AppPaths.safe_set_permissions(swap_sh, 0o755)
+                        subprocess.Popen(["/bin/sh", str(swap_sh)], start_new_session=True, close_fds=True)
+                        return True, "AppImage updated. Restarting application..."
 
-                current_appimage = os.environ.get("APPIMAGE")
-                if current_appimage and os.path.exists(current_appimage):
-                    # Prepare atomic swap script
-                    swap_sh = self.get_updates_directory() / "swap_appimage.sh"
-                    with open(swap_sh, "w") as f:
-                        f.write(f"""#!/bin/sh
-sleep 1
-cp "{downloaded_asset_path}" "{current_appimage}"
-chmod +x "{current_appimage}"
-exec "{current_appimage}" &
-""")
+                    subprocess.Popen([str(downloaded_asset_path)], start_new_session=True, close_fds=True)
+                    return True, "Launched new AppImage."
+                except Exception as e:
+                    return False, f"Failed to apply AppImage update: {e}"
+
+            if file_name.endswith(".tar.gz") and getattr(sys, "frozen", False):
+                try:
+                    app_dir = Path(sys.executable).resolve().parent
+                    exe_name = Path(sys.executable).name
+                    stage_dir = self.get_updates_directory() / "linux_stage"
+                    swap_sh = self.get_updates_directory() / "swap_linux_tar.sh"
+                    with open(swap_sh, "w", encoding="utf-8") as f:
+                        f.write(
+                            f"""#!/bin/sh
+set -e
+while kill -0 {pid} 2>/dev/null; do
+    sleep 0.3
+done
+rm -rf {shlex.quote(str(stage_dir))}
+mkdir -p {shlex.quote(str(stage_dir))}
+tar -xzf {shlex.quote(str(downloaded_asset_path))} -C {shlex.quote(str(stage_dir))}
+NEW_EXE="$(find {shlex.quote(str(stage_dir))} -maxdepth 2 -type f -name {shlex.quote(exe_name)} -print -quit)"
+NEW_DIR=""
+if [ -n "$NEW_EXE" ]; then
+    NEW_DIR="$(dirname "$NEW_EXE")"
+fi
+if [ -n "$NEW_DIR" ] && [ -d "$NEW_DIR" ]; then
+    BAK_DIR={shlex.quote(str(app_dir))}.bak
+    rm -rf "$BAK_DIR"
+    mv {shlex.quote(str(app_dir))} "$BAK_DIR"
+    if mv "$NEW_DIR" {shlex.quote(str(app_dir))}; then
+        rm -rf "$BAK_DIR"
+    else
+        mv "$BAK_DIR" {shlex.quote(str(app_dir))} || true
+        exit 1
+    fi
+    nohup {shlex.quote(str(app_dir / exe_name))} >/dev/null 2>&1 &
+fi
+rm -rf {shlex.quote(str(stage_dir))}
+"""
+                        )
                     AppPaths.safe_set_permissions(swap_sh, 0o755)
-                    subprocess.Popen(["/bin/sh", str(swap_sh)], close_fds=True)
-                    return True, "AppImage updated. Restarting application..."
+                    subprocess.Popen(["/bin/sh", str(swap_sh)], start_new_session=True, close_fds=True)
+                    return True, "Linux package updated. Restarting application..."
+                except Exception as e:
+                    return False, f"Failed to apply Linux tarball update: {e}"
 
-                # Standalone run
-                subprocess.Popen([str(downloaded_asset_path)], close_fds=True)
-                return True, "Launched new AppImage."
-            except Exception as e:
-                return False, f"Failed to apply AppImage update: {e}"
+            if file_name.endswith(".deb"):
+                import shutil
+                if shutil.which("pkexec"):
+                    try:
+                        deb_q = shlex.quote(str(downloaded_asset_path))
+                        swap_sh = self.get_updates_directory() / "install_deb.sh"
+                        with open(swap_sh, "w", encoding="utf-8") as f:
+                            f.write(
+                                f"""#!/bin/sh
+while kill -0 {pid} 2>/dev/null; do
+    sleep 0.3
+done
+pkexec sh -c 'DEBIAN_FRONTEND=noninteractive dpkg -i {deb_q} && DEBIAN_FRONTEND=noninteractive apt-get -f install -y'
+if command -v jobpilot >/dev/null 2>&1; then
+    nohup jobpilot >/dev/null 2>&1 &
+fi
+"""
+                            )
+                        AppPaths.safe_set_permissions(swap_sh, 0o755)
+                        subprocess.Popen(["/bin/sh", str(swap_sh)], start_new_session=True, close_fds=True)
+                        return True, "Installing .deb package and restarting..."
+                    except Exception as e:
+                        return False, f"Failed to launch .deb installer: {e}"
 
         # ---------------------------------------------------------------------
         # Windows Zip / Installer Detached Replacement
@@ -352,24 +480,104 @@ exec "{current_appimage}" &
                 current_exe = sys.executable
                 app_dir = Path(current_exe).parent
 
+                no_window = getattr(subprocess, "CREATE_NO_WINDOW", 0)
                 if file_name.endswith(".exe"):
-                    # Launch installer
-                    subprocess.Popen([str(downloaded_asset_path)], shell=True)
+                    if "setup" in file_name:
+                        # Silent Inno Setup upgrade: waits for JobPilot.exe exit and relaunches automatically
+                        subprocess.Popen(
+                            [
+                                str(downloaded_asset_path),
+                                "/VERYSILENT",
+                                "/SUPPRESSMSGBOXES",
+                                "/NORESTART",
+                                "/CLOSEAPPLICATIONS",
+                                "/RESTARTAPPLICATIONS",
+                            ],
+                            shell=False,
+                            close_fds=True,
+                            creationflags=no_window,
+                        )
+                        return True, "Installing update silently. JobPilot will restart automatically..."
+                    subprocess.Popen([str(downloaded_asset_path)], shell=False, creationflags=no_window)
                     return True, "Launched installer. Please follow instructions."
 
-                # Batch script to wait for process exit, extract zip, and relaunch
+                # Batch script to wait for process exit, extract zip via staging (handles flat or JobPilot/ zip), and relaunch
+                stage_dir = self.get_updates_directory() / "win_stage"
                 helper_bat = self.get_updates_directory() / "update_helper.bat"
-                with open(helper_bat, "w") as f:
+                with open(helper_bat, "w", encoding="utf-8") as f:
                     f.write(f"""@echo off
 timeout /t 2 /nobreak > nul
-tar -xf "{downloaded_asset_path}" -C "{app_dir}"
+if exist "{stage_dir}" rmdir /s /q "{stage_dir}"
+mkdir "{stage_dir}"
+tar -xf "{downloaded_asset_path}" -C "{stage_dir}"
+if exist "{stage_dir}\\JobPilot\\JobPilot.exe" (
+    xcopy /E /I /Y "{stage_dir}\\JobPilot\\*" "{app_dir}\\" > nul
+) else (
+    xcopy /E /I /Y "{stage_dir}\\*" "{app_dir}\\" > nul
+)
+rmdir /s /q "{stage_dir}"
 start "" "{current_exe}"
 del "%~f0"
 """)
-                subprocess.Popen([str(helper_bat)], shell=True, close_fds=True)
+                subprocess.Popen(
+                    ["cmd.exe", "/c", str(helper_bat)],
+                    shell=False,
+                    close_fds=True,
+                    creationflags=no_window,
+                )
                 return True, "Update scheduled. Restarting JobPilot..."
             except Exception as e:
                 return False, f"Failed to prepare Windows update: {e}"
+
+        # ---------------------------------------------------------------------
+        # macOS .zip Atomic App Bundle Replacement (via ditto)
+        # ---------------------------------------------------------------------
+        if AppPaths.is_macos() and file_name.endswith(".zip"):
+            try:
+                exe_path = Path(sys.executable).resolve()
+                app_bundle = None
+                for parent in exe_path.parents:
+                    if parent.name.endswith(".app"):
+                        app_bundle = parent
+                        break
+
+                if getattr(sys, "frozen", False) and app_bundle is not None and app_bundle.exists():
+                    import shlex
+                    stage_dir = self.get_updates_directory() / "macos_stage"
+                    swap_sh = self.get_updates_directory() / "swap_macos.sh"
+                    pid = os.getpid()
+                    with open(swap_sh, "w", encoding="utf-8") as f:
+                        f.write(
+                            f"""#!/bin/sh
+set -e
+while kill -0 {pid} 2>/dev/null; do
+    sleep 0.3
+done
+rm -rf {shlex.quote(str(stage_dir))}
+mkdir -p {shlex.quote(str(stage_dir))}
+/usr/bin/ditto -x -k {shlex.quote(str(downloaded_asset_path))} {shlex.quote(str(stage_dir))}
+NEW_APP="$(find {shlex.quote(str(stage_dir))} -maxdepth 2 -name '*.app' -print -quit)"
+if [ -n "$NEW_APP" ] && [ -d "$NEW_APP" ]; then
+    BACKUP_APP={shlex.quote(str(app_bundle))}.bak
+    rm -rf "$BACKUP_APP"
+    mv {shlex.quote(str(app_bundle))} "$BACKUP_APP"
+    if mv "$NEW_APP" {shlex.quote(str(app_bundle))}; then
+        rm -rf "$BACKUP_APP"
+    else
+        mv "$BACKUP_APP" {shlex.quote(str(app_bundle))} || true
+        exit 1
+    fi
+    xattr -rc {shlex.quote(str(app_bundle))} 2>/dev/null || true
+    open -n {shlex.quote(str(app_bundle))}
+fi
+rm -rf {shlex.quote(str(stage_dir))}
+"""
+                        )
+                    AppPaths.safe_set_permissions(swap_sh, 0o755)
+                    subprocess.Popen(["/bin/sh", str(swap_sh)], start_new_session=True, close_fds=True)
+                    return True, "Updating JobPilot.app and restarting..."
+            except Exception as e:
+                logger.warning("macOS automatic .app swap failed, falling back to Finder: %s", e)
 
         # ---------------------------------------------------------------------
         # Default: Open downloaded file / directory in OS file manager
@@ -410,10 +618,17 @@ class UpdateDownloadWorker(QThread):
     download_finished = Signal(object)           # Path
     download_error = Signal(str)
 
-    def __init__(self, service: UpdateService, asset: ReleaseAsset, parent: Optional[QObject] = None):
+    def __init__(
+        self,
+        service: UpdateService,
+        asset: ReleaseAsset,
+        sha256_url: Optional[str] = None,
+        parent: Optional[QObject] = None,
+    ):
         super().__init__(parent)
         self.service = service
         self.asset = asset
+        self.sha256_url = sha256_url
         self._cancelled = False
 
     def cancel(self) -> None:
@@ -430,6 +645,9 @@ class UpdateDownloadWorker(QThread):
                 cancel_check=lambda: self._cancelled,
             )
             if path and not self._cancelled:
+                if not self.service.verify_asset_sha256(path, self.sha256_url):
+                    self.download_error.emit("Security check failed: SHA-256 verification failed.")
+                    return
                 self.download_finished.emit(path)
             elif not self._cancelled:
                 self.download_error.emit("Download failed or timed out.")

@@ -14,6 +14,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from app.ui.platform_icons import get_platform_icon, get_platform_icon_size
 from app.ui.theme import COLORS
 
 
@@ -79,6 +80,7 @@ class AnalyticsPlatformTable(QFrame):
 
         # Table
         self.table = QTableWidget()
+        self.table.setIconSize(get_platform_icon_size(16))
         self.table.setColumnCount(len(self.COLUMNS))
         self.table.setHorizontalHeaderLabels([col[0] for col in self.COLUMNS])
 
@@ -140,11 +142,13 @@ class AnalyticsPlatformTable(QFrame):
             plat_key = item.get("platform_key", "")
             plat_name = item.get("platform", "")
 
-            # 0. Platform Name
+            # 0. Platform Name + Brand Icon
             p_item = QTableWidgetItem(plat_name)
+            p_item.setIcon(get_platform_icon(plat_key, 16))
             p_item.setData(Qt.UserRole, plat_key)
             p_item.setTextAlignment(Qt.AlignLeft | Qt.AlignVCenter)
             self.table.setItem(row_idx, 0, p_item)
+            self.table.setRowHeight(row_idx, 36)
 
             # 1. Jobs
             jobs = item.get("jobs", 0)

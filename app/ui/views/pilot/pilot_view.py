@@ -7,7 +7,7 @@ without ever navigating across separate tabs.
 
 from collections import deque
 import logging
-from typing import Deque, Dict, Optional
+from typing import Deque, Dict, List, Optional, Tuple
 from PySide6.QtCore import Qt, QThread, QTimer, Signal
 from PySide6.QtWidgets import (
     QFrame,
@@ -48,14 +48,26 @@ class _PilotPromptWorker(QThread):
 
     prompt_processed = Signal(object)  # PilotMessage
 
-    def __init__(self, service: PilotService, text: str):
+    def __init__(
+        self,
+        service: PilotService,
+        text: str,
+        image_paths: Optional[List[str]] = None,
+        live_msg_id: Optional[str] = None,
+    ):
         super().__init__()
         self._service = service
         self._text = text
+        self._image_paths = list(image_paths or [])
+        self._live_msg_id = live_msg_id
 
     def run(self):
         try:
-            msg = self._service.process_user_prompt(self._text)
+            msg = self._service.process_user_prompt(
+                self._text,
+                image_paths=self._image_paths,
+                live_msg_id=self._live_msg_id,
+            )
             self.prompt_processed.emit(msg)
         except Exception as e:
             logger.error("Error processing prompt in worker: %s", str(e), exc_info=True)
@@ -70,6 +82,33 @@ class _PilotPromptWorker(QThread):
                 self.prompt_processed.emit(None)
 
 
+class _InterventionWorker(QThread):
+    """Background worker to resolve interventions (including SMTP outreach dispatch) off the Qt main thread."""
+
+    finished_resolution = Signal(bool, str)
+
+    def __init__(self, service: PilotService, intervention_id: str, answer: str):
+        super().__init__()
+        self._service = service
+        self._intervention_id = intervention_id
+        self._answer = answer
+
+    def run(self):
+        try:
+            ok, msg = self._service.resolve_intervention(self._intervention_id, self._answer)
+            self.finished_resolution.emit(bool(ok), str(msg or ""))
+        except Exception as e:
+            logger.error("Error resolving intervention in worker: %s", str(e), exc_info=True)
+            try:
+                self._service.add_pilot_message(
+                    f"Failed to process approval action: {e}",
+                    action_type=PilotActionType.CHAT,
+                )
+            except Exception:
+                pass
+            self.finished_resolution.emit(False, str(e))
+
+
 class PilotView(QWidget):
     """Unified conversational copilot command center."""
 
@@ -81,8 +120,11 @@ class PilotView(QWidget):
         self.app_state = None
         self._service = PilotService()
         self._active_worker: Optional[_PilotPromptWorker] = None
+        self._intervention_worker: Optional[_InterventionWorker] = None
+        self._active_workers: List[QThread] = []
+        self._active_attachments: List[str] = []
         self._is_busy: bool = False
-        self._prompt_queue: Deque[str] = deque()
+        self._prompt_queue: Deque[Tuple[str, List[str]]] = deque()
         self._message_cards: Dict[str, QWidget] = {}
         self._latest_pilot_card: Optional[QWidget] = None
 
@@ -194,7 +236,7 @@ class PilotView(QWidget):
 
         # Composer Input
         self.composer = PilotComposer()
-        self.composer.message_submitted.connect(self._on_prompt_submitted)
+        self.composer.message_with_attachments.connect(self._on_prompt_submitted)
         main_layout.addWidget(self.composer)
 
         root_layout.addWidget(main_column, 1)
@@ -220,6 +262,11 @@ class PilotView(QWidget):
                     self._message_cards[msg.id] = card
                     if msg.author == PilotAuthor.PILOT:
                         self._latest_pilot_card = card
+                    while len(self._message_cards) > 30:
+                        oldest_id = next(iter(self._message_cards))
+                        old_card = self._message_cards.pop(oldest_id)
+                        self.timeline_layout.removeWidget(old_card)
+                        old_card.deleteLater()
                     self._scroll_to_bottom()
             if msg and (msg.action_type == PilotActionType.STOP_AUTOMATION or any(k in msg.body.lower() for k in ["stop", "cycle finished", "run completed"])):
                 for c in self._message_cards.values():
@@ -250,10 +297,17 @@ class PilotView(QWidget):
                 if isinstance(c, NeedsYouCard):
                     if not inv_id or (c.message.intervention and c.message.intervention.id == inv_id):
                         c.disable_controls(reason=f"Resolved with: {inv_ans}")
+                elif hasattr(c, "_intervention_card") and c._intervention_card is not None:
+                    ic = c._intervention_card
+                    if not inv_id or (ic.message.intervention and ic.message.intervention.id == inv_id):
+                        ic.disable_controls(reason=f"Resolved with: {inv_ans}")
             self._refresh_telemetry()
         elif event_name in ("rule_changed", "rule_undone", "intervention_created"):
             self._render_initial_timeline()
             self._refresh_telemetry()
+        elif event_name == "data_updated":
+            self._refresh_telemetry()
+            self.data_updated.emit()
 
     def _render_initial_timeline(self):
         while self.timeline_layout.count() > 1:
@@ -264,6 +318,8 @@ class PilotView(QWidget):
         self._latest_pilot_card = None
 
         timeline = self._service.get_timeline()
+        if len(timeline) > 30:
+            timeline = timeline[-30:]
         mgr = getattr(self._service, "automation_manager", None)
         is_running = mgr.is_running() if mgr else False
         for idx, msg in enumerate(timeline):
@@ -281,9 +337,14 @@ class PilotView(QWidget):
         if msg.author == PilotAuthor.USER:
             return UserMessageCard(msg)
 
-        if msg.intervention:
+        if msg.intervention and not msg.steps and not (msg.body or "").strip():
             mgr = getattr(self._service, "automation_manager", None)
-            if mgr and not mgr.is_running() and msg.intervention.status == InterventionStatus.OPEN:
+            if (
+                msg.intervention.platform != "email"
+                and mgr
+                and not mgr.is_running()
+                and msg.intervention.status == InterventionStatus.OPEN
+            ):
                 msg.intervention.status = InterventionStatus.DISMISSED
                 msg.intervention.answer = "Automation completed"
             card = NeedsYouCard(msg)
@@ -295,7 +356,9 @@ class PilotView(QWidget):
             card.undo_clicked.connect(self._on_rule_undo_clicked)
             return card
 
-        return PilotMessageCard(msg, is_live=is_live)
+        card = PilotMessageCard(msg, is_live=is_live)
+        card.intervention_answered.connect(self._on_intervention_answered)
+        return card
 
     def _scroll_to_bottom(self):
         QTimer.singleShot(50, self._do_scroll)
@@ -308,21 +371,24 @@ class PilotView(QWidget):
         telemetry = self._service.get_telemetry()
         rules = self._service.get_rules()
         self.sidebar.update_telemetry(telemetry, rules)
+        self.autopilot_btn.blockSignals(True)
         self.autopilot_btn.setChecked(rules.get("autopilot_enabled", False))
+        self.autopilot_btn.blockSignals(False)
         self.autopilot_btn.setText(f"Autopilot: {'ON' if rules.get('autopilot_enabled') else 'OFF'}")
 
     # -------------------------------------------------------------------------
     # Interactions
     # -------------------------------------------------------------------------
-    def _on_prompt_submitted(self, text: str):
+    def _on_prompt_submitted(self, text: str, image_paths: Optional[List[str]] = None):
         if not text or not text.strip():
             return
 
         clean_text = text.strip()
+        attachments = list(image_paths or [])
 
         # Enforce single-action constraint: queue message if currently busy
         if self._is_busy:
-            self._prompt_queue.append(clean_text)
+            self._prompt_queue.append((clean_text, attachments))
             self.composer.editor.setPlaceholderText(
                 f"Task queued ({len(self._prompt_queue)} pending). AI Copilot is executing current action..."
             )
@@ -334,16 +400,29 @@ class PilotView(QWidget):
         self.composer.editor.setPlaceholderText("AI Copilot is executing task...")
 
         # Immediate responsive feedback: display user bubble and active copilot card instantly
-        self._service.add_user_message(clean_text)
+        display_user = clean_text if not attachments else f"{clean_text}\n[{len(attachments)} screenshot(s) attached]"
+        self._service.add_user_message(display_user)
         live_msg = self._service.add_pilot_message("", action_type=PilotActionType.CHAT)
         self._service.emit_step(live_msg.id, "Agent Thought: Analyzing candidate intent & JobPilot context", status="running")
         self._service.emit_step(live_msg.id, "Agent Inspection: Querying system knowledge base, active records & rules", status="running")
 
-        self._active_worker = _PilotPromptWorker(self._service, clean_text)
+        self._active_attachments = list(attachments)
+        self._active_worker = _PilotPromptWorker(
+            self._service,
+            clean_text,
+            image_paths=attachments,
+            live_msg_id=live_msg.id,
+        )
+        self._active_workers.append(self._active_worker)
         self._active_worker.prompt_processed.connect(self._on_prompt_worker_done)
+        self._active_worker.finished.connect(lambda w=self._active_worker: self._retire_worker(w))
         self._active_worker.start()
 
     def _on_prompt_worker_done(self, reply_msg: PilotMessage):
+        for p in self._active_attachments:
+            PilotComposer._cleanup_temp_paste(p)
+        self._active_attachments = []
+
         # Update existing message card in-place with complete response and completed steps
         if reply_msg and reply_msg.id in self._message_cards:
             card = self._message_cards[reply_msg.id]
@@ -361,19 +440,23 @@ class PilotView(QWidget):
 
         # If more tasks are waiting in queue, process next item sequentially
         if self._prompt_queue:
-            next_text = self._prompt_queue.popleft()
+            next_item = self._prompt_queue.popleft()
+            next_text, next_imgs = next_item if isinstance(next_item, tuple) else (next_item, [])
             self.composer.editor.setPlaceholderText(
                 f"Processing queued task ({len(self._prompt_queue)} remaining)..."
             )
-            self._active_worker = _PilotPromptWorker(self._service, next_text)
+            self._active_attachments = list(next_imgs)
+            self._active_worker = _PilotPromptWorker(self._service, next_text, image_paths=next_imgs)
+            self._active_workers.append(self._active_worker)
             self._active_worker.prompt_processed.connect(self._on_prompt_worker_done)
+            self._active_worker.finished.connect(lambda w=self._active_worker: self._retire_worker(w))
             self._active_worker.start()
         else:
             self._is_busy = False
             self.composer.send_btn.setEnabled(True)
             self.composer.send_btn.setText("Send")
             self.composer.editor.setPlaceholderText(
-                "Ask the Pilot, paste a job URL, or set a rule (Enter to send, Shift+Enter for newline)..."
+                "Ask the Pilot, paste a job URL or screenshot (Ctrl+V), or set a rule..."
             )
 
         self._refresh_telemetry()
@@ -384,10 +467,42 @@ class PilotView(QWidget):
         self._on_prompt_submitted(prompt)
 
     def _on_intervention_answered(self, intervention_id: str, answer: str):
-        self._service.resolve_intervention(intervention_id, answer)
-        self._render_initial_timeline()
+        worker = _InterventionWorker(self._service, intervention_id, answer)
+        self._intervention_worker = worker
+        self._active_workers.append(worker)
+        worker.finished_resolution.connect(self._on_intervention_worker_done)
+        worker.finished.connect(lambda w=worker: self._retire_worker(w))
+        worker.start()
+
+    def _retire_worker(self, worker: QThread):
+        if worker in self._active_workers:
+            self._active_workers.remove(worker)
+        worker.deleteLater()
+
+    def stop_workers(self, timeout_ms: int = 2500) -> None:
+        """Stop telemetry timer, wait for active QThreads, and clean up temp paste attachments."""
+        if hasattr(self, "_telemetry_timer") and self._telemetry_timer.isActive():
+            self._telemetry_timer.stop()
+        for w in list(self._active_workers):
+            if w.isRunning():
+                w.wait(timeout_ms)
+        for p in list(self._active_attachments):
+            PilotComposer._cleanup_temp_paste(p)
+        self._active_attachments.clear()
+        while self._prompt_queue:
+            item = self._prompt_queue.popleft()
+            if isinstance(item, tuple) and len(item) > 1:
+                for p in item[1]:
+                    PilotComposer._cleanup_temp_paste(p)
+
+    def closeEvent(self, event):
+        self.stop_workers()
+        super().closeEvent(event)
+
+    def _on_intervention_worker_done(self, _ok: bool, _msg: str):
         self._refresh_telemetry()
         self.data_updated.emit()
+        self._scroll_to_bottom()
 
     def _on_rule_undo_clicked(self, rule_change_id: str):
         self._service.undo_rule_change(rule_change_id)

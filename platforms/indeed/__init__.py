@@ -16,6 +16,7 @@ from platforms.indeed.safety_gate import IndeedSafetyGate, SafetyGateResult
 from platforms.indeed.captcha_handler import IndeedCaptchaHandler
 from platforms.indeed.submitter import IndeedSubmitter
 from platforms.indeed.applier import IndeedApplier, IndeedFlowDetector
+from platforms.indeed.profile_sync import IndeedProfileSync
 from platforms.indeed.rotator import (
     IndeedRotator,
     IndeedRotationConfig,

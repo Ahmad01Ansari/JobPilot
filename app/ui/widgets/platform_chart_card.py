@@ -30,6 +30,11 @@ PLATFORM_COLORS = {
     "indeed": "#8B5CF6",   # Purple
     "foundit": "#6E00BE",  # Foundit purple
     "glassdoor": "#0CAA41", # Glassdoor green
+    "instahyre": "#2EA043", # InstaHyre emerald
+    "wellfound": "#E11D48", # Wellfound rose
+    "unstop": "#0073E6",    # Unstop blue
+    "internshala": "#00A5EC", # Internshala cyan
+    "hirist": "#2563EB",      # Hirist royal blue
     "universal": "#14B8A6", # Teal
     "manual": "#FF5F15",   # Safety orange
     "other": "#10B981",    # Emerald
@@ -41,6 +46,7 @@ PLATFORM_ICONS = {
     "indeed": "🔍",
     "foundit": "🎯",
     "glassdoor": "🏢",
+    "instahyre": "IH",
     "manual": "✍️",
     "other": "🌐",
 }

@@ -53,17 +53,25 @@ class PlatformCard(QFrame):
 
         # Icon box
         lbl_icon = QLabel()
+        from app.ui.platform_icons import get_platform_pixmap
         from app.ui.sidebar_icons import render_vector_pixmap
         known_vector_icons = {"globe", "search", "briefcase", "file_check", "building", "shield", "compass", "terminal"}
-        if self.icon_symbol in known_vector_icons:
+        if self.platform_key in ("linkedin", "naukri", "foundit", "indeed", "glassdoor", "instahyre", "wellfound", "unstop", "internshala", "hirist"):
+            lbl_icon.setPixmap(get_platform_pixmap(self.platform_key, 20))
+            lbl_icon.setAlignment(Qt.AlignCenter)
+        elif self.icon_symbol in known_vector_icons:
             lbl_icon.setPixmap(render_vector_pixmap(self.icon_symbol, COLORS.get('primary', '#58A6FF'), 18))
-        elif self.platform_key in ["linkedin", "naukri", "foundit", "indeed", "glassdoor", "workday"]:
+        elif self.platform_key in ["linkedin", "naukri", "foundit", "indeed", "glassdoor", "instahyre", "wellfound", "unstop", "internshala", "workday"]:
             platform_icon_map = {
                 "linkedin": "globe",
                 "naukri": "search",
                 "foundit": "briefcase",
                 "indeed": "file_check",
                 "glassdoor": "building",
+                "instahyre": "briefcase",
+                "wellfound": "briefcase",
+                "unstop": "briefcase",
+                "internshala": "briefcase",
                 "workday": "shield",
             }
             lbl_icon.setPixmap(render_vector_pixmap(platform_icon_map.get(self.platform_key, "globe"), COLORS.get('primary', '#58A6FF'), 18))

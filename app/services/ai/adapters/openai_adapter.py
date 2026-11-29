@@ -232,14 +232,22 @@ class OpenAICompatibleAdapter(BaseAIAdapter):
             # Fast-track reachability to Level 2 compatibility ping.
             return True, "Azure OpenAI endpoint reachable.", 10.0
 
+        ssl_ctx = None
+        try:
+            import ssl, certifi
+            ssl_ctx = ssl.create_default_context(cafile=certifi.where())
+        except Exception:
+            ssl_ctx = None
+
         if is_local:
-            # Probe /api/tags or /models
-            tag_url = base_url.replace("/v1/", "/api/tags").replace("/v1", "/api/tags")
+            # Probe /api/tags or /models (prefer 127.0.0.1 over localhost to avoid Windows IPv6 ::1 stall)
+            local_base = base_url.replace("://localhost", "://127.0.0.1")
+            tag_url = local_base.replace("/v1/", "/api/tags").replace("/v1", "/api/tags")
             if not tag_url.endswith("/api/tags"):
-                tag_url = base_url.rstrip("/") + "/api/tags"
+                tag_url = local_base.rstrip("/") + "/api/tags"
             try:
                 req = urllib.request.Request(tag_url, headers={"User-Agent": "JobPilot/2.0"})
-                with urllib.request.urlopen(req, timeout=4) as resp:
+                with urllib.request.urlopen(req, timeout=4, context=ssl_ctx if tag_url.startswith("https") else None) as resp:
                     latency = round((time.perf_counter() - start_time) * 1000, 1)
                     if resp.status == 200:
                         return True, "Local Ollama server is online and responsive.", latency
@@ -252,7 +260,7 @@ class OpenAICompatibleAdapter(BaseAIAdapter):
         headers = self._build_headers(api_key, base_url=base_url)
         try:
             req = urllib.request.Request(models_url, headers=headers)
-            with urllib.request.urlopen(req, timeout=6) as resp:
+            with urllib.request.urlopen(req, timeout=6, context=ssl_ctx if models_url.startswith("https") else None) as resp:
                 latency = round((time.perf_counter() - start_time) * 1000, 1)
                 if resp.status == 200:
                     return True, "Endpoint reachable and authenticated successfully.", latency

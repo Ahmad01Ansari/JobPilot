@@ -133,6 +133,11 @@ class AutomationHero(QFrame):
             "indeed": "Indeed — Smart Apply Engine",
             "foundit": "Foundit — Quick Apply Automation",
             "glassdoor": "Glassdoor — Easy Apply Automation",
+            "instahyre": "InstaHyre — Profile Sync & Easy Apply",
+            "wellfound": "Wellfound — Profile Sync & Startup Apply",
+            "unstop": "Unstop — Profile Sync & Jobs Apply",
+            "internshala": "Internshala — Profile Sync & Jobs Apply",
+            "hirist": "Hirist — Profile Sync & Tech Jobs Apply",
             "all": "Multi-Platform — Sequential Automation",
         }
         self.lbl_platform_mode.setText(plat_names.get(state.platform.lower(), state.platform.capitalize()))

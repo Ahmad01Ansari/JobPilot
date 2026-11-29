@@ -593,8 +593,8 @@ def login_LN() -> bool:
         msg_text = (
             "LinkedIn Two-Factor Authentication (2FA) Required\n\n"
             "LinkedIn requires security verification to sign in:\n\n"
-            "📱 Option 1: Open your LinkedIn mobile app and tap 'Yes'.\n"
-            "🔑 Option 2: Enter the SMS or authenticator code in the Chrome window.\n\n"
+            "Option 1: Open your LinkedIn mobile app and tap 'Yes'.\n"
+            "Option 2: Enter the SMS or authenticator code in the Chrome window.\n\n"
             "JobPilot is actively waiting up to 180 seconds and will automatically\n"
             "proceed to job applications as soon as you authenticate."
         )
@@ -936,6 +936,11 @@ def get_job_main_details(job: WebElement, blacklisted_companies: set, rejected_j
         except Exception:
             continue
 
+    try:
+        scroll_to_view(driver, job, True)
+    except Exception:
+        pass
+
     if not job_details_button:
         try:
             all_a = job.find_elements(By.TAG_NAME, 'a')
@@ -954,7 +959,8 @@ def get_job_main_details(job: WebElement, blacklisted_companies: set, rejected_j
         title = job_details_button.text.strip()
         title = title.split("\n")[0].strip() if title else "Unknown Title"
     else:
-        title = "Unknown Title"
+        job_details_button = job
+        title = (job.text.splitlines()[0].strip() if getattr(job, "text", None) else "") or "Unknown Title"
 
     # Robust Job ID extraction
     job_id = job.get_dom_attribute('data-occludable-job-id') or job.get_dom_attribute('data-job-id')
@@ -1041,8 +1047,10 @@ def get_job_main_details(job: WebElement, blacklisted_companies: set, rejected_j
         except Exception:
             pass
 
-    try: 
+    try:
         if not skip:
+            if not job_details_button:
+                raise ValueError("Job details clickable element not found")
             try:
                 job_details_button.click()
             except Exception:
@@ -1062,10 +1070,29 @@ def get_job_main_details(job: WebElement, blacklisted_companies: set, rejected_j
 
 # Function to check for Blacklisted words in About Company
 def check_blacklist(rejected_jobs: set, job_id: str, company: str, blacklisted_companies: set) -> tuple[set, set, WebElement] | ValueError:
-    jobs_top_card = try_find_by_classes(driver, ["job-details-jobs-unified-top-card__primary-description-container","job-details-jobs-unified-top-card__primary-description","jobs-unified-top-card__primary-description","jobs-details__main-content"])
-    about_company_org = find_by_class(driver, "jobs-company__box")
-    scroll_to_view(driver, about_company_org)
-    about_company_org = about_company_org.text
+    try:
+        jobs_top_card = try_find_by_classes(
+            driver,
+            [
+                "job-details-jobs-unified-top-card__primary-description-container",
+                "job-details-jobs-unified-top-card__primary-description",
+                "jobs-unified-top-card__primary-description",
+                "jobs-details__main-content",
+                "jobs-search__job-details--wrapper",
+                "scaffold-layout__detail",
+            ],
+        )
+    except Exception:
+        jobs_top_card = driver.find_element(By.TAG_NAME, "body")
+
+    try:
+        about_company_org_el = find_by_class(driver, "jobs-company__box")
+        scroll_to_view(driver, about_company_org_el)
+        about_company_org = about_company_org_el.text
+    except Exception:
+        # Company box is optional on newer LinkedIn SDUI job detail layouts
+        return rejected_jobs, blacklisted_companies, jobs_top_card
+
     about_company = about_company_org.lower()
     skip_checking = False
     for word in about_company_good_words:
@@ -2936,7 +2963,7 @@ def apply_to_jobs(search_terms: list[str]) -> None:
                                     date_applied = datetime.now()
                                     sleep(1)
                                     dismiss_post_apply_modal(driver, timeout=6.0)
-                                elif errored != "stuck" and cur_pause_before_submit and "Yes" in show_modern_confirm("You submitted the application, didn't you 😒?", "Failed to find Submit Application!", ["Yes", "No"]):
+                                elif errored != "stuck" and cur_pause_before_submit and "Yes" in show_modern_confirm("Did you submit the application manually?", "Failed to find Submit Application", ["Yes", "No"]):
                                     date_applied = datetime.now()
                                     sleep(1)
                                     dismiss_post_apply_modal(driver, timeout=6.0)
@@ -2987,13 +3014,13 @@ def apply_to_jobs(search_terms: list[str]) -> None:
 
                     total_applied_today = easy_applied_count + external_jobs_count
                     if total_applied_today >= daily_application_goal:
-                        print_lg(f"\n🎯 [Daily Goal Reached] Reached daily goal of {daily_application_goal} applications on LinkedIn (Total applied: {total_applied_today}).")
+                        print_lg(f"\n[Daily Goal Reached] Reached daily goal of {daily_application_goal} applications on LinkedIn (Total applied: {total_applied_today}).")
                         should_cont, add_apps = show_modern_goal_dialog("LinkedIn", total_applied_today, daily_application_goal)
                         if should_cont and add_apps > 0:
                             daily_application_goal += add_apps
-                            print_lg(f"🎯 [Daily Goal Extended] Extended daily goal by +{add_apps} applications. New goal: {daily_application_goal}. Resuming automation...\n")
+                            print_lg(f"[Daily Goal Extended] Extended daily goal by +{add_apps} applications. New goal: {daily_application_goal}. Resuming automation...\n")
                         else:
-                            print_lg(f"🎯 [Daily Goal Completed] Finishing automation run cleanly at {total_applied_today} applications.\n")
+                            print_lg(f"[Daily Goal Completed] Finishing automation run cleanly at {total_applied_today} applications.\n")
                             dailyEasyApplyLimitReached = True
                             return
 
@@ -3235,9 +3262,15 @@ def parse_cli_args():
     parser = argparse.ArgumentParser(description="JobPilot Multi-Platform Automation")
     parser.add_argument(
         "--platform",
-        choices=["linkedin", "naukri", "indeed", "foundit", "glassdoor", "universal", "all"],
+        choices=["linkedin", "naukri", "indeed", "foundit", "glassdoor", "instahyre", "wellfound", "unstop", "internshala", "hirist", "universal", "all"],
         default="linkedin",
         help="Target platform to run automation on (default: linkedin)",
+    )
+    parser.add_argument(
+        "--mode",
+        choices=["apply_jobs", "setup_profile"],
+        default=None,
+        help="Optional platform mode (e.g. setup_profile or apply_jobs for instahyre)",
     )
     parser.add_argument(
         "--url",
@@ -3275,6 +3308,41 @@ if __name__ == "__main__":
             from modules.config_loader import validate_glassdoor_config
             validate_glassdoor_config()
             print_lg("[Preflight] Glassdoor configuration valid.")
+        if cli_args.platform in ["instahyre", "all"]:
+            from app.services.secrets_service import SecretsService
+            u, p = SecretsService().get_platform_credentials("instahyre")
+            if not u or not p:
+                print_lg("[Preflight] Warning: InstaHyre credentials not configured in SecretsService.")
+            else:
+                print_lg("[Preflight] InstaHyre configuration valid.")
+        if cli_args.platform in ["wellfound", "all"]:
+            from app.services.secrets_service import SecretsService
+            u, p = SecretsService().get_platform_credentials("wellfound")
+            if not u or not p:
+                print_lg("[Preflight] Warning: Wellfound credentials not configured in SecretsService.")
+            else:
+                print_lg("[Preflight] Wellfound configuration valid.")
+        if cli_args.platform in ["unstop", "all"]:
+            from app.services.secrets_service import SecretsService
+            u, p = SecretsService().get_platform_credentials("unstop")
+            if not u or not p:
+                print_lg("[Preflight] Warning: Unstop credentials not configured in SecretsService.")
+            else:
+                print_lg("[Preflight] Unstop configuration valid.")
+        if cli_args.platform in ["internshala", "all"]:
+            from app.services.secrets_service import SecretsService
+            u, p = SecretsService().get_platform_credentials("internshala")
+            if not u or not p:
+                print_lg("[Preflight] Warning: Internshala credentials not configured in SecretsService.")
+            else:
+                print_lg("[Preflight] Internshala configuration valid.")
+        if cli_args.platform in ["hirist", "all"]:
+            from app.services.secrets_service import SecretsService
+            u, p = SecretsService().get_platform_credentials("hirist")
+            if not u or not p:
+                print_lg("[Preflight] Warning: Hirist credentials not configured in SecretsService.")
+            else:
+                print_lg("[Preflight] Hirist configuration valid.")
         if cli_args.platform in ["universal"]:
             print_lg("[Preflight] Universal AI application agent configuration valid.")
         sys.exit(0)
@@ -3295,6 +3363,26 @@ if __name__ == "__main__":
         from platforms.router import PlatformRouter
         router = PlatformRouter()
         router.run_glassdoor()
+    elif cli_args.platform == "instahyre":
+        from platforms.router import PlatformRouter
+        router = PlatformRouter()
+        router.run_instahyre(mode=getattr(cli_args, "mode", None))
+    elif cli_args.platform == "wellfound":
+        from platforms.router import PlatformRouter
+        router = PlatformRouter()
+        router.run_wellfound(mode=getattr(cli_args, "mode", None))
+    elif cli_args.platform == "unstop":
+        from platforms.router import PlatformRouter
+        router = PlatformRouter()
+        router.run_unstop(mode=getattr(cli_args, "mode", None))
+    elif cli_args.platform == "internshala":
+        from platforms.router import PlatformRouter
+        router = PlatformRouter()
+        router.run_internshala(mode=getattr(cli_args, "mode", None))
+    elif cli_args.platform == "hirist":
+        from platforms.router import PlatformRouter
+        router = PlatformRouter()
+        router.run_hirist(mode=getattr(cli_args, "mode", None))
     elif cli_args.platform == "universal":
         from platforms.router import PlatformRouter
         router = PlatformRouter()

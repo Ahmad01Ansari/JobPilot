@@ -17,6 +17,7 @@ from PySide6.QtWidgets import (
 )
 
 from app.services.dto.dashboard_dto import PlatformMetricDTO, SearchPerformanceDTO
+from app.ui.platform_icons import get_platform_pixmap
 from app.ui.theme import COLORS
 from app.ui.widgets.platform_chart_card import DonutChartCanvas, PLATFORM_COLORS, PLATFORM_ICONS
 
@@ -86,18 +87,25 @@ class PlatformMetricBarRow(QWidget):
         self._setup_ui(metric, max_discovered)
 
     def _setup_ui(self, m: PlatformMetricDTO, max_discovered: int) -> None:
+        self.setFixedHeight(26)
         layout = QHBoxLayout(self)
-        layout.setContentsMargins(0, 3, 0, 3)
+        layout.setContentsMargins(0, 2, 0, 2)
         layout.setSpacing(8)
 
-        # 1. Platform Icon & Name
+        # 1. Platform Brand Icon & Name
         p_key = (m.platform_key or "").lower()
-        icon = PLATFORM_ICONS.get(p_key, "🌐")
         color = PLATFORM_COLORS.get(p_key, COLORS.get("primary", "#FF5F15"))
         name = m.platform_name or p_key.title()
 
-        lbl_plat = QLabel(f"{icon} {name}")
-        lbl_plat.setFixedWidth(92)
+        lbl_icon = QLabel()
+        lbl_icon.setFixedSize(16, 16)
+        lbl_icon.setPixmap(get_platform_pixmap(p_key, size=14))
+        lbl_icon.setAlignment(Qt.AlignCenter)
+        lbl_icon.setStyleSheet("background: transparent; border: none;")
+        layout.addWidget(lbl_icon)
+
+        lbl_plat = QLabel(name)
+        lbl_plat.setFixedWidth(112)
         lbl_plat.setStyleSheet(f"font-size: 11px; font-weight: 700; color: {COLORS['text']}; background: transparent; border: none;")
         layout.addWidget(lbl_plat)
 
@@ -339,14 +347,23 @@ class SearchPerformanceWidget(QFrame):
         self.stacked_charts = QStackedWidget()
         self.stacked_charts.setMinimumHeight(210)
 
-        # View 0: Horizontal Performance Bars
-        self.bars_container_widget = QWidget()
-        self.bars_layout = QVBoxLayout(self.bars_container_widget)
-        self.bars_layout.setContentsMargins(0, 2, 0, 2)
-        self.bars_layout.setSpacing(4)
-        self.stacked_charts.addWidget(self.bars_container_widget)
+        # View 0: Scrollable Horizontal Performance Bars (prevents vertical squishing with 10+ platforms)
+        self.bars_scroll = QScrollArea()
+        self.bars_scroll.setWidgetResizable(True)
+        self.bars_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        self.bars_scroll.setMinimumHeight(210)
+        self.bars_scroll.setMaximumHeight(260)
+        self.bars_scroll.setStyleSheet("QScrollArea { background: transparent; border: none; }")
 
-        # View 1: Donut Share Chart + Legend
+        self.bars_container_widget = QWidget()
+        self.bars_container_widget.setStyleSheet("background: transparent;")
+        self.bars_layout = QVBoxLayout(self.bars_container_widget)
+        self.bars_layout.setContentsMargins(0, 2, 4, 2)
+        self.bars_layout.setSpacing(4)
+        self.bars_scroll.setWidget(self.bars_container_widget)
+        self.stacked_charts.addWidget(self.bars_scroll)
+
+        # View 1: Donut Share Chart + Scrollable Legend
         self.donut_container_widget = QWidget()
         donut_h_layout = QHBoxLayout(self.donut_container_widget)
         donut_h_layout.setContentsMargins(0, 0, 0, 0)
@@ -356,10 +373,17 @@ class SearchPerformanceWidget(QFrame):
         self.donut_canvas.setFixedSize(160, 160)
         donut_h_layout.addWidget(self.donut_canvas)
 
-        self.donut_legend_layout = QVBoxLayout()
-        self.donut_legend_layout.setContentsMargins(0, 8, 0, 8)
+        legend_scroll = QScrollArea()
+        legend_scroll.setWidgetResizable(True)
+        legend_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        legend_scroll.setStyleSheet("QScrollArea { background: transparent; border: none; }")
+        legend_widget = QWidget()
+        legend_widget.setStyleSheet("background: transparent;")
+        self.donut_legend_layout = QVBoxLayout(legend_widget)
+        self.donut_legend_layout.setContentsMargins(0, 8, 4, 8)
         self.donut_legend_layout.setSpacing(4)
-        donut_h_layout.addLayout(self.donut_legend_layout, 1)
+        legend_scroll.setWidget(legend_widget)
+        donut_h_layout.addWidget(legend_scroll, 1)
 
         self.stacked_charts.addWidget(self.donut_container_widget)
         layout.addWidget(self.stacked_charts)

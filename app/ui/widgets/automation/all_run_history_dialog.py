@@ -136,7 +136,7 @@ class AllRunHistoryDialog(QDialog):
 
         # Platform Filter
         self.cmb_platform = QComboBox()
-        self.cmb_platform.addItems(["All Platforms", "LinkedIn", "Naukri", "Indeed", "Foundit", "Glassdoor"])
+        self.cmb_platform.addItems(["All Platforms", "LinkedIn", "Naukri", "Indeed", "Foundit", "Glassdoor", "InstaHyre", "Wellfound", "Unstop"])
         self._style_combo(self.cmb_platform)
         self.cmb_platform.currentIndexChanged.connect(self._apply_filters)
         fb_layout.addWidget(self.cmb_platform)

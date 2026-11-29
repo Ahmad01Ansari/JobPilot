@@ -31,6 +31,12 @@ class URLSecurityValidator:
         "foundit.com",
         "glassdoor.com",
         "glassdoor.co.in",
+        "instahyre.com",
+        "wellfound.com",
+        "angel.co",
+        "unstop.com",
+        "internshala.com",
+        "hirist.tech",
     }
 
     # Cloud metadata hostnames and known IPs

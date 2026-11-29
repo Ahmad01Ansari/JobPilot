@@ -786,8 +786,28 @@ class LinkedInApplier:
         except Exception:
             pass
 
+    def _extract_unanswered_question(self, modal) -> str:
+        """Extracts the most relevant unanswered or errored question prompt from the Easy Apply modal."""
+        try:
+            err_blocks = modal.find_elements(
+                By.XPATH,
+                ".//*[contains(@class, 'artdeco-inline-feedback--error') or contains(@class, 'form-element--error')]/ancestor::div[contains(@class, 'fb-dash-form-element') or contains(@class, 'jobs-easy-apply-form-element')][1]//label"
+            )
+            for lbl in err_blocks:
+                txt = (lbl.text or "").strip()
+                if txt:
+                    return txt
+            labels = modal.find_elements(By.XPATH, ".//label")
+            for lbl in labels:
+                txt = (lbl.text or "").strip()
+                if txt:
+                    return txt
+        except Exception:
+            pass
+        return "Unanswered screening question requires your input."
+
     def _fill_pending_fields(self, driver, modal, user_input: str) -> None:
-        """Populates any empty or invalid text inputs on the current modal with the candidate-provided answer."""
+        """Populates empty or validation-errored text inputs on the current modal with candidate input."""
         try:
             inputs = modal.find_elements(
                 By.XPATH,
@@ -797,7 +817,16 @@ class LinkedInApplier:
                 if not inp.is_displayed():
                     continue
                 curr = inp.get_attribute("value") or ""
-                if not curr.strip():
+                has_error = False
+                try:
+                    err_anc = inp.find_elements(
+                        By.XPATH,
+                        "./ancestor::div[contains(@class, 'fb-dash-form-element') or contains(@class, 'jobs-easy-apply-form-element')][1]//*[contains(@class, 'artdeco-inline-feedback--error') or contains(@class, 'form-element--error')]"
+                    )
+                    has_error = any(e.is_displayed() for e in err_anc)
+                except Exception:
+                    has_error = False
+                if not curr.strip() or has_error:
                     driver.execute_script("""
                         const inp = arguments[0];
                         const val = arguments[1];
@@ -1053,6 +1082,11 @@ class LinkedInApplier:
                         )
 
                     self.discard_modal()  # Closes post-submit success banner if any
+                    if self.automation_bridge:
+                        try:
+                            self.automation_bridge.dismiss_intervention()
+                        except Exception:
+                            pass
 
                     print_lg(f"[LinkedInApplier] Successfully applied to {title} at {company} ({job_id})!")
                     self.tracker.record_state(
@@ -1125,6 +1159,21 @@ class LinkedInApplier:
             if not is_headless and self.automation_bridge:
                 print_lg(f"[LinkedInApplier] Application requires candidate intervention on '{title}' @ '{company}'. Pausing automation and waiting for user...")
                 self.automation_bridge.reset_captcha_status()
+                q_prompt = self._extract_unanswered_question(modal)
+                try:
+                    from app.services.automation_events import AutomationInterventionEvent, InterventionType
+                    self.automation_bridge.handle_intervention(
+                        AutomationInterventionEvent(
+                            run_id="linkedin_modular_run",
+                            platform="linkedin",
+                            intervention_type=InterventionType.UNKNOWN_REQUIRED_FIELD,
+                            message=f"Input needed for '{title}' @ '{company}': {q_prompt}",
+                            action_url=source_url,
+                            details={"job_title": title, "company": company, "question": q_prompt},
+                        )
+                    )
+                except Exception as exc:
+                    logger.debug("Notice emitting intervention event: %s", exc)
                 self.tracker.record_state(
                     {"platform": "linkedin", "job_id": job_id, "title": title, "company": company, "location": location, "source_url": source_url},
                     state="MANUAL_REQUIRED",
@@ -1164,6 +1213,11 @@ class LinkedInApplier:
                     time.sleep(1.0)
 
                 if step_resolved:
+                    if self.automation_bridge:
+                        try:
+                            self.automation_bridge.dismiss_intervention()
+                        except Exception:
+                            pass
                     continue
 
             # Headless run, user cancelled, or wait timeout expired without input
@@ -1172,6 +1226,11 @@ class LinkedInApplier:
         # If reached here without submitting, modal requires cleanup
         print_lg(f"[LinkedInApplier] Application incomplete for {job_id}. Cleaning up modal.")
         self.discard_modal()
+        if self.automation_bridge:
+            try:
+                self.automation_bridge.dismiss_intervention()
+            except Exception:
+                pass
         self.tracker.record_state(
             {"platform": "linkedin", "job_id": job_id, "title": title, "company": company, "location": location, "source_url": source_url},
             state="MANUAL_REQUIRED",

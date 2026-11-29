@@ -291,6 +291,7 @@ class ResumesView(QWidget):
         self.preview_workspace.action_set_default.connect(self._set_default)
         self.preview_workspace.action_new_version.connect(self._open_new_version_dialog)
         self.preview_workspace.action_open_os.connect(self._open_os_viewer)
+        self.preview_workspace.action_delete.connect(self._delete_resume)
         self.main_stack.addWidget(self.preview_workspace)
 
         root_layout.addWidget(self.main_stack)

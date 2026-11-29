@@ -125,6 +125,16 @@ class CurrentJobCard(QFrame):
                 btn_label = "↗ Open on Foundit"
             elif "glassdoor" in p_key:
                 btn_label = "↗ Open on Glassdoor"
+            elif "instahyre" in p_key:
+                btn_label = "↗ Open on InstaHyre"
+            elif "wellfound" in p_key:
+                btn_label = "↗ Open on Wellfound"
+            elif "unstop" in p_key:
+                btn_label = "↗ Open on Unstop"
+            elif "internshala" in p_key:
+                btn_label = "↗ Open on Internshala"
+            elif "hirist" in p_key:
+                btn_label = "↗ Open on Hirist"
             else:
                 btn_label = "↗ Open Job in Browser"
             self.btn_open_job.setText(btn_label)

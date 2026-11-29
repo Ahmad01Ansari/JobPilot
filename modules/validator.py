@@ -158,7 +158,11 @@ def validate_secrets() -> None | ValueError | TypeError:
     
     # Validate AI configuration
     if use_AI:
-        check_string(ai_provider, "ai_provider", ["openai", "deepseek", "gemini", "ollama"])
+        check_string(
+            ai_provider,
+            "ai_provider",
+            ["openai", "deepseek", "gemini", "ollama", "groq", "anthropic", "openrouter", "custom"],
+        )
 
         if ai_provider == "deepseek":
             check_string(llm_model, "deepseek_model", ["deepseek-chat", "deepseek-reasoner"])

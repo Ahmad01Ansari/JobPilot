@@ -433,9 +433,13 @@ class SettingsView(QWidget):
 
     def _launch_setup_wizard(self) -> None:
         try:
-            from app.ui.views.onboarding_wizard import OnboardingWizard
-            wizard = OnboardingWizard(self.service._session_factory, self)
-            wizard.exec()
+            win = self.window()
+            if win and hasattr(win, "launch_onboarding"):
+                win.launch_onboarding()
+            else:
+                from app.ui.widgets.onboarding_wizard import OnboardingWizardDialog
+                wizard = OnboardingWizardDialog(parent=self)
+                wizard.exec()
             self.load_settings()
             self.load_credentials_display()
         except Exception as e:

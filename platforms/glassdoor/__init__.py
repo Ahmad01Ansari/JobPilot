@@ -21,6 +21,7 @@ from platforms.glassdoor.submitter import GlassdoorSubmitter
 from platforms.glassdoor.captcha_handler import GlassdoorCaptchaHandler
 from platforms.glassdoor.applier import GlassdoorApplier, GlassdoorFlowDetector
 from platforms.glassdoor.rotator import GlassdoorRotator
+from platforms.glassdoor.profile_sync import GlassdoorProfileSync
 
 __all__ = [
     "GlassdoorError",

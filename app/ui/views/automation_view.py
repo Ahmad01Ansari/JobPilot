@@ -238,6 +238,7 @@ class AutomationView(QWidget):
         in_ready = False
         fo_ready = False
         gd_ready = False
+        ih_ready = False
         try:
             for p in self.platform_service.list_platforms():
                 if p.name == "linkedin":
@@ -250,11 +251,13 @@ class AutomationView(QWidget):
                     fo_ready = bool(p.is_enabled)
                 elif p.name == "glassdoor":
                     gd_ready = bool(p.is_enabled)
+                elif p.name == "instahyre":
+                    ih_ready = bool(p.is_enabled)
         except Exception:
             pass
 
-        self.platform_strip.set_platform_readiness(li_ready, nk_ready, in_ready, fo_ready, gd_ready)
-        self.header.set_platform_readiness(li_ready, nk_ready, in_ready, fo_ready, gd_ready)
+        self.platform_strip.set_platform_readiness(li_ready, nk_ready, in_ready, fo_ready, gd_ready, ih_ready)
+        self.header.set_platform_readiness(li_ready, nk_ready, in_ready, fo_ready, gd_ready, ih_ready)
 
     def _refresh_platform_status(self) -> None:
         """Alias for _check_platform_readiness."""
@@ -336,7 +339,7 @@ class AutomationView(QWidget):
                 self.platform_strip.update_platform("linkedin", "RUNNING")
             else:
                 self.notification_bar.show_message(f"Starting automation for {platform.capitalize()}...", "info")
-                if platform in ("linkedin", "naukri", "indeed", "foundit", "glassdoor"):
+                if platform in ("linkedin", "naukri", "indeed", "foundit", "glassdoor", "instahyre"):
                     self.platform_strip.update_platform(platform, "RUNNING")
 
     def prepare_universal_run(self, job_or_url: object, job_title: str = "", company: str = "") -> None:
@@ -378,7 +381,7 @@ class AutomationView(QWidget):
 
         # Update platform status strip
         plat = self.ui_state.platform.lower()
-        if plat in ("linkedin", "naukri", "indeed", "foundit", "glassdoor"):
+        if plat in ("linkedin", "naukri", "indeed", "foundit", "glassdoor", "instahyre", "wellfound", "unstop", "internshala", "hirist"):
             if state_str == AutomationState.RUNNING.value:
                 self.platform_strip.update_platform(plat, "RUNNING")
             elif state_str == AutomationState.PAUSED.value:
@@ -393,7 +396,7 @@ class AutomationView(QWidget):
         if not platform_name:
             return
         plat = str(platform_name).lower().strip()
-        if plat in ("linkedin", "naukri", "indeed", "foundit", "glassdoor", "universal", "all"):
+        if plat in ("linkedin", "naukri", "indeed", "foundit", "glassdoor", "instahyre", "wellfound", "unstop", "internshala", "hirist", "universal", "all"):
             if plat != self.ui_state.platform.lower():
                 self.ui_state.platform = plat
                 self.platform_selector.select_platform(plat)
@@ -467,7 +470,7 @@ class AutomationView(QWidget):
         self.intervention_banner.show_intervention(event)
 
         plat = event.platform.lower()
-        if plat in ("linkedin", "naukri", "indeed", "foundit", "glassdoor"):
+        if plat in ("linkedin", "naukri", "indeed", "foundit", "glassdoor", "instahyre", "wellfound", "unstop", "internshala", "hirist"):
             self.platform_strip.update_platform(plat, "MANUAL_REQUIRED")
 
         type_str = event.intervention_type.value if hasattr(event.intervention_type, "value") else str(event.intervention_type)
@@ -587,7 +590,7 @@ class AutomationView(QWidget):
             self.universal_timeline.update_state(result.status.value, f"Run {result.status.value}")
 
         plat = result.platform.lower()
-        if plat in ("linkedin", "naukri", "indeed", "foundit", "glassdoor"):
+        if plat in ("linkedin", "naukri", "indeed", "foundit", "glassdoor", "instahyre", "wellfound", "unstop", "internshala", "hirist"):
             self.platform_strip.update_platform(plat, "READY")
 
         msg = f"Run {result.status.value}: {result.applications_submitted} applied, {result.jobs_discovered} discovered."

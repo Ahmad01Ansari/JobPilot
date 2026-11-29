@@ -244,7 +244,7 @@ class TestPilotUIWidgets(unittest.TestCase):
             # Submit second prompt while busy - enqueues
             view._on_prompt_submitted("second queued task")
             self.assertEqual(len(view._prompt_queue), 1)
-            self.assertIn("second queued task", view._prompt_queue)
+            self.assertIn(("second queued task", []), view._prompt_queue)
 
             # Simulate completion of first task
             reply1 = PilotMessage(author=PilotAuthor.PILOT, body="First task done")
@@ -348,7 +348,7 @@ class TestPilotUIWidgets(unittest.TestCase):
         self.assertEqual(answered_calls[0][1], "Approve & Submit")
         self.assertFalse(card._action_buttons[0].isEnabled())
         self.assertFalse(card._action_buttons[1].isEnabled())
-        self.assertEqual(inv.status, InterventionStatus.ANSWERED)
+        self.assertTrue(getattr(card, "_submitted", False))
         self.assertEqual(card.badge_lbl.text(), "RESOLVED")
 
         # Second click does nothing

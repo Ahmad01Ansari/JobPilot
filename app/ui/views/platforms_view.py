@@ -210,15 +210,30 @@ class PlatformConfigDialog(QDialog):
             if plat_lower == "foundit":
                 self.cmb_apply_mode.addItem("EASY_APPLY_ONLY — Quick Apply Only (In-App)", "EASY_APPLY_ONLY")
                 self.cmb_apply_mode.addItem("ALL — Hybrid (Quick Apply + External)", "ALL")
+                self.cmb_apply_mode.addItem("SETUP_PROFILE — Set Up Your Foundit Profile", "SETUP_PROFILE")
             elif plat_lower == "indeed":
                 self.cmb_apply_mode.addItem("EASY_APPLY_ONLY — Easily Apply Only (In-App)", "EASY_APPLY_ONLY")
                 self.cmb_apply_mode.addItem("ALL — Hybrid (Easily Apply + Company Portal)", "ALL")
+                self.cmb_apply_mode.addItem("SETUP_PROFILE — Set Up Your Indeed Profile", "SETUP_PROFILE")
             elif plat_lower == "glassdoor":
                 self.cmb_apply_mode.addItem("EASY_APPLY_ONLY — Easy Apply Only (In-App)", "EASY_APPLY_ONLY")
                 self.cmb_apply_mode.addItem("ALL — Hybrid (Easy Apply + Collect External)", "ALL")
+                self.cmb_apply_mode.addItem("SETUP_PROFILE — Set Up Your Glassdoor Profile", "SETUP_PROFILE")
+            elif plat_lower in ("instahyre", "wellfound", "unstop", "internshala", "hirist"):
+                plat_title = {
+                    "instahyre": "InstaHyre",
+                    "wellfound": "Wellfound",
+                    "unstop": "Unstop",
+                    "internshala": "Internshala",
+                    "hirist": "Hirist",
+                }[plat_lower]
+                self.cmb_apply_mode.addItem("EASY_APPLY_ONLY — Easy Apply Only (In-App)", "EASY_APPLY_ONLY")
+                self.cmb_apply_mode.addItem("ALL — Hybrid (Easy Apply + Company Portal)", "ALL")
+                self.cmb_apply_mode.addItem(f"SETUP_PROFILE — Set Up Your {plat_title} Profile", "SETUP_PROFILE")
             else:  # linkedin
                 self.cmb_apply_mode.addItem("EASY_APPLY_ONLY — Easy Apply Only (f_AL=true)", "EASY_APPLY_ONLY")
                 self.cmb_apply_mode.addItem("ALL — Hybrid (Easy Apply + Collect External)", "ALL")
+                self.cmb_apply_mode.addItem("SETUP_PROFILE — Set Up Your LinkedIn Profile", "SETUP_PROFILE")
 
             curr_mode = cfg.get("apply_mode", "EASY_APPLY_ONLY")
             for i in range(self.cmb_apply_mode.count()):
@@ -234,6 +249,7 @@ class PlatformConfigDialog(QDialog):
             self.cmb_freshness = QComboBox()
             self.cmb_freshness.addItem("Past 24 Hours", "Past 24 hours")
             self.cmb_freshness.addItem("Past Week (Default)", "Past week")
+            self.cmb_freshness.addItem("Past 2 Weeks", "Past 2 weeks")
             self.cmb_freshness.addItem("Past Month", "Past month")
             self.cmb_freshness.addItem("Any Time", "Any time")
             curr_date = extra_settings.get("date_posted", "Past week")
@@ -280,6 +296,29 @@ class PlatformConfigDialog(QDialog):
                     else:
                         self.lbl_apply_mode_hint.setText(
                             "⚡ Easy Apply Filter ON: Flips the Easy Apply switch ON in Glassdoor search results for in-app applications only."
+                        )
+                        self.lbl_apply_mode_hint.setStyleSheet(f"font-size: 11px; color: {COLORS['text_muted']}; line-height: 1.35; padding-top: 4px;")
+                elif plat_lower in ("instahyre", "wellfound", "unstop", "internshala", "hirist"):
+                    plat_title = {
+                        "instahyre": "InstaHyre",
+                        "wellfound": "Wellfound",
+                        "unstop": "Unstop",
+                        "internshala": "Internshala",
+                        "hirist": "Hirist",
+                    }[plat_lower]
+                    if mode_key == "SETUP_PROFILE":
+                        self.lbl_apply_mode_hint.setText(
+                            f"Profile Setup Mode: Syncs your JobPilot profile, links, and default resume directly to {plat_title}."
+                        )
+                        self.lbl_apply_mode_hint.setStyleSheet("font-size: 11px; color: #38BDF8; line-height: 1.35; padding-top: 4px;")
+                    elif mode_key == "ALL":
+                        self.lbl_apply_mode_hint.setText(
+                            f"Hybrid Mode Active: Applies to {plat_title} Easy Apply opportunities and records external Company Portal redirects."
+                        )
+                        self.lbl_apply_mode_hint.setStyleSheet("font-size: 11px; color: #38BDF8; line-height: 1.35; padding-top: 4px;")
+                    else:
+                        self.lbl_apply_mode_hint.setText(
+                            f"Easy Apply Only: Applies directly to in-app {plat_title} opportunities."
                         )
                         self.lbl_apply_mode_hint.setStyleSheet(f"font-size: 11px; color: {COLORS['text_muted']}; line-height: 1.35; padding-top: 4px;")
                 else:  # linkedin
@@ -541,6 +580,7 @@ class PlatformConfigDialog(QDialog):
                     "Past 24 hours": 1,
                     "Past 3 days": 3,
                     "Past week": 7,
+                    "Past 2 weeks": 15,
                     "Past month": 30,
                     "Any time": None,
                 }
@@ -578,6 +618,7 @@ class PlatformCard(QFrame):
         "indeed": "🔍",
         "foundit": "🎯",
         "glassdoor": "🏢",
+        "instahyre": "IH",
         "email": "✉️",
     }
 
@@ -586,12 +627,14 @@ class PlatformCard(QFrame):
         platform_name: str,
         service: PlatformService,
         on_changed_callback,
+        on_setup_profile_callback=None,
         parent: Optional[QWidget] = None,
     ):
         super().__init__(parent)
         self.platform_name = platform_name
         self.service = service
         self.on_changed = on_changed_callback
+        self.on_setup_profile = on_setup_profile_callback
         self.chip_val_labels: Dict[str, QLabel] = {}
         self._setup_ui()
         self.refresh()
@@ -617,7 +660,9 @@ class PlatformCard(QFrame):
         header_row.setSpacing(12)
 
         icon_char = self.PLATFORM_ICONS.get(self.platform_name.lower(), "🌐")
-        self.lbl_icon = QLabel(icon_char)
+        self.lbl_icon = QLabel()
+        from app.ui.platform_icons import get_platform_pixmap
+        self.lbl_icon.setPixmap(get_platform_pixmap(self.platform_name, size=26))
         self.lbl_icon.setStyleSheet(f"""
             QLabel {{
                 background-color: {COLORS['surface_alt']};
@@ -709,6 +754,41 @@ class PlatformCard(QFrame):
         footer_row.addWidget(self.lbl_hint)
         footer_row.addStretch()
 
+        if self.platform_name.lower() in ("linkedin", "naukri", "foundit", "indeed", "glassdoor", "instahyre", "wellfound", "unstop", "internshala", "hirist") and self.on_setup_profile:
+            plat_title = {
+                "linkedin": "LinkedIn",
+                "naukri": "Naukri",
+                "foundit": "Foundit",
+                "indeed": "Indeed",
+                "glassdoor": "Glassdoor",
+                "instahyre": "InstaHyre",
+                "wellfound": "Wellfound",
+                "unstop": "Unstop",
+                "internshala": "Internshala",
+                "hirist": "Hirist",
+            }[self.platform_name.lower()]
+            self.btn_setup_profile = QPushButton("Run Setup Profile")
+            self.btn_setup_profile.setCursor(Qt.PointingHandCursor)
+            self.btn_setup_profile.setToolTip(
+                f"Automate & sync your {plat_title} profile, skills, links, and default resume from JobPilot"
+            )
+            self.btn_setup_profile.setStyleSheet(f"""
+                QPushButton {{
+                    background-color: {COLORS['accent']};
+                    color: #FFFFFF;
+                    border: none;
+                    border-radius: 6px;
+                    padding: 6px 14px;
+                    font-weight: 600;
+                    font-size: 12px;
+                }}
+                QPushButton:hover {{
+                    opacity: 0.9;
+                }}
+            """)
+            self.btn_setup_profile.clicked.connect(lambda: self.on_setup_profile(self.platform_name))
+            footer_row.addWidget(self.btn_setup_profile)
+
         self.btn_config = QPushButton("⚙ Configure")
         self.btn_config.setCursor(Qt.PointingHandCursor)
         self.btn_config.setStyleSheet(f"""
@@ -764,8 +844,6 @@ class PlatformCard(QFrame):
 
         if self.platform_name == "email":
             from app.services.secrets_service import SecretsService
-            from app.repositories.email_template_repository import EmailTemplateRepository
-            from app.db.session import get_db_session
 
             extra = cfg.get("extra_settings") or {}
             creds = SecretsService().get_email_credentials()
@@ -779,12 +857,7 @@ class PlatformCard(QFrame):
             cadence = extra.get("followup_cadence_days", [3, 7, 14])
             cadence_str = ", ".join(str(d) for d in cadence) + " Days"
 
-            try:
-                with get_db_session() as session:
-                    tmpl_repo = EmailTemplateRepository(session)
-                    tmpl_count = len(tmpl_repo.list_all())
-            except Exception:
-                tmpl_count = 4
+            tmpl_count = self.service.get_email_template_count()
 
             if "sync_label" in self.chip_val_labels:
                 self.chip_val_labels["sync_label"].setText(sync_label)
@@ -988,8 +1061,45 @@ class PlatformsView(QWidget):
     def __init__(self, service: Optional[PlatformService] = None, parent: Optional[QWidget] = None):
         super().__init__(parent)
         self.service = service or PlatformService()
+        self.automation_manager = None
         self._setup_ui()
         self.refresh()
+
+    def set_automation_manager(self, manager) -> None:
+        """Binds the shared AutomationManager so one-click platform actions run on the active worker."""
+        self.automation_manager = manager
+
+    def _on_setup_instahyre_profile(self, platform_name: str = "instahyre") -> None:
+        """One-click launch of InstaHyre or Wellfound Profile Setup & Sync without changing saved Apply Mode."""
+        plat = (platform_name or "instahyre").strip().lower()
+        plat_title = plat.capitalize()
+        mgr = self.automation_manager
+        if mgr is None:
+            from app.services.automation_service import AutomationManager
+            mgr = AutomationManager()
+            self.automation_manager = mgr
+
+        if mgr.is_running():
+            self.notification_bar.show_message(
+                "warning",
+                f"Automation is already running ({mgr.get_state().value}). Stop or wait for it to finish first.",
+            )
+            return
+
+        success, err = mgr.start_automation(
+            platform=plat,
+            candidate_context={f"{plat}_mode": "setup_profile"},
+        )
+        if success:
+            self.notification_bar.show_message(
+                "success",
+                f"{plat_title} Profile Setup started! Syncing your profile, skills, links, and resume.",
+            )
+        else:
+            self.notification_bar.show_message(
+                "error",
+                f"Could not start {plat_title} Profile Setup: {err or 'Worker unavailable'}",
+            )
 
     def _setup_ui(self) -> None:
         main_layout = QVBoxLayout(self)
@@ -1060,6 +1170,7 @@ class PlatformsView(QWidget):
                 on_changed_callback=lambda: self.notification_bar.show_message(
                     "success", "Platform settings updated successfully."
                 ),
+                on_setup_profile_callback=self._on_setup_instahyre_profile,
                 parent=self,
             )
             self.grid.addWidget(card, row, col)

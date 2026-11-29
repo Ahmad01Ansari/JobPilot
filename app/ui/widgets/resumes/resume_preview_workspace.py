@@ -36,6 +36,7 @@ class ResumePreviewWorkspace(QWidget):
     action_set_default = Signal(int)
     action_new_version = Signal(int)
     action_open_os = Signal(int)
+    action_delete = Signal(int)
 
     def __init__(self, parent: Optional[QWidget] = None):
         super().__init__(parent)
@@ -153,6 +154,28 @@ class ResumePreviewWorkspace(QWidget):
         self.btn_os_view.clicked.connect(self._on_os_view_clicked)
         hdr_layout.addWidget(self.btn_os_view)
 
+        self.btn_delete = QPushButton("Delete")
+        self.btn_delete.setCursor(Qt.PointingHandCursor)
+        self.btn_delete.setStyleSheet(f"""
+            QPushButton {{
+                background-color: transparent;
+                color: {COLORS.get('danger', '#F85149')};
+                border: 1px solid {COLORS['border']};
+                border-radius: 6px;
+                padding: 6px 14px;
+                font-size: 12px;
+                font-weight: 600;
+            }}
+            QPushButton:hover {{
+                border-color: {COLORS.get('danger', '#F85149')};
+                background-color: rgba(248, 81, 73, 0.12);
+            }}
+        """)
+        self.btn_delete.clicked.connect(
+            lambda: self.current_resume and self.action_delete.emit(self.current_resume.id)
+        )
+        hdr_layout.addWidget(self.btn_delete)
+
         root_layout.addWidget(self.header_frame)
 
         # 2. Main Content Splitter (Left: PDF Viewer, Right: Intelligence & Usage)
@@ -261,8 +284,8 @@ class ResumePreviewWorkspace(QWidget):
         fb_layout.setAlignment(Qt.AlignCenter)
         fb_layout.setSpacing(12)
 
-        self.lbl_fb_icon = QLabel("📄")
-        self.lbl_fb_icon.setStyleSheet("font-size: 40px;")
+        self.lbl_fb_icon = QLabel("PDF")
+        self.lbl_fb_icon.setStyleSheet(f"font-size: 20px; font-weight: 700; color: {COLORS['text_muted']};")
         self.lbl_fb_icon.setAlignment(Qt.AlignCenter)
         fb_layout.addWidget(self.lbl_fb_icon)
 

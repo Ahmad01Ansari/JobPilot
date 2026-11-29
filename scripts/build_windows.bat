@@ -33,11 +33,34 @@ echo Running PyInstaller build...
 "%VENV_PYTHON%" -m PyInstaller --clean --noconfirm JobPilot.spec
 
 if exist "dist\JobPilot" (
-    echo Packaging zip distribution...
     for /f "tokens=*" %%i in ('"%VENV_PYTHON%" -c "import app.version; print(app.version.__version__)"') do set APP_VERSION=%%i
-    if "%APP_VERSION%"=="" set APP_VERSION=0.1.0-beta.2
-    powershell -Command "Compress-Archive -Path dist\JobPilot -DestinationPath dist\JobPilot-v%APP_VERSION%-windows-x64.zip -Force"
-    echo === Build Complete! Package created: dist\JobPilot-v%APP_VERSION%-windows-x64.zip ===
+    if "%APP_VERSION%"=="" set APP_VERSION=0.4.9-beta
+
+    echo Packaging portable zip distribution...
+    powershell -Command "Compress-Archive -Path dist\JobPilot\* -DestinationPath dist\JobPilot-v%APP_VERSION%-windows-x64.zip -Force"
+
+    REM Build Inno Setup Windows installer (.exe) if ISCC is available
+    set "ISCC_EXE="
+    where iscc >nul 2>&1
+    if not errorlevel 1 (
+        for /f "delims=" %%p in ('where iscc') do set "ISCC_EXE=%%p"
+    )
+    if "%ISCC_EXE%"=="" if exist "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" (
+        set "ISCC_EXE=C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+    )
+    if not "%ISCC_EXE%"=="" (
+        echo Building Inno Setup installer...
+        "%ISCC_EXE%" "/DAppVersion=%APP_VERSION%" scripts\installer_windows.iss
+        if errorlevel 1 (
+            echo ERROR: Inno Setup installer compilation failed.
+            exit /b 1
+        )
+        echo === Installer created: dist\JobPilot-Setup-v%APP_VERSION%-windows-x64.exe ===
+    ) else (
+        echo [Notice] Inno Setup (ISCC.exe) not found; skipped .exe installer creation.
+    )
+
+    echo === Build Complete! ===
 ) else (
     echo ERROR: Build failed; dist\JobPilot directory was not created.
     exit /b 1

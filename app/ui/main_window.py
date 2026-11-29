@@ -149,6 +149,7 @@ class MainWindow(QMainWindow):
         automation_view = self.view_instances.get("automation")
         dashboard_view = self.view_instances.get("dashboard")
         logs_view = self.view_instances.get("logs")
+        platforms_view = self.view_instances.get("platforms")
         if automation_view and hasattr(automation_view, "manager"):
             mgr = automation_view.manager
             self.notification_service.connect_automation_manager(mgr)
@@ -156,6 +157,8 @@ class MainWindow(QMainWindow):
                 dashboard_view.set_automation_manager(mgr)
             if logs_view and hasattr(logs_view, "connect_automation_manager"):
                 logs_view.connect_automation_manager(mgr)
+            if platforms_view and hasattr(platforms_view, "set_automation_manager"):
+                platforms_view.set_automation_manager(mgr)
             for sig_name in ("application_submitted", "run_finished"):
                 sig = getattr(mgr, sig_name, None)
                 if sig is not None and hasattr(sig, "connect"):
@@ -231,14 +234,22 @@ class MainWindow(QMainWindow):
             if not completed:
                 from PySide6.QtCore import QTimer
                 QTimer.singleShot(600, self.launch_onboarding)
-        except Exception:
-            pass
+        except Exception as exc:
+            import logging
+            logging.getLogger(__name__).warning("Onboarding check failed: %s", exc)
 
     def launch_onboarding(self) -> None:
         """Opens the Onboarding Setup Wizard dialog."""
+        from PySide6.QtCore import QTimer
+        from PySide6.QtWidgets import QApplication, QSplashScreen
+
+        # On macOS/desktop startup, wait until MainWindow is shown before opening modal exec()
+        if not self.isVisible():
+            QTimer.singleShot(250, self.launch_onboarding)
+            return
+
         # Ensure any lingering splash screen is completely closed before showing modal wizard
         try:
-            from PySide6.QtWidgets import QApplication, QSplashScreen
             for w in QApplication.topLevelWidgets():
                 if isinstance(w, QSplashScreen):
                     w.close()
@@ -248,8 +259,7 @@ class MainWindow(QMainWindow):
         from app.ui.widgets.onboarding_wizard import OnboardingWizardDialog
         wizard = OnboardingWizardDialog(parent=self)
         wizard.onboarding_completed.connect(self._on_onboarding_done)
-        wizard.raise_()
-        wizard.activateWindow()
+        QTimer.singleShot(0, lambda: (wizard.raise_(), wizard.activateWindow()))
         wizard.exec()
 
     def launch_product_tour(self) -> None:
@@ -548,49 +558,61 @@ class MainWindow(QMainWindow):
         self._update_worker.start()
 
     def _on_update_found(self, update_info: object) -> None:
-        """Surfaces non-intrusive notification banner with 1-click update action."""
+        """Prompts user with Install Now / Later dialog once per session when an update is found."""
         from app.ui.dialogs.update_dialog import UpdateDialog
 
-        def open_update_modal():
-            dialog = UpdateDialog(update_info=update_info, update_service=self._update_service, parent=self)
-            dialog.exec()
+        if getattr(self, "_update_prompted_this_session", False):
+            return
+        self._update_prompted_this_session = True
 
-        ver_str = getattr(update_info, "version", "")
-        self.notification_bar.show_action(
-            "info",
-            f"JobPilot v{ver_str} is available with new improvements!",
-            "View & Update",
-            open_update_modal,
-            duration_ms=15000,
-        )
+        dialog = UpdateDialog(update_info=update_info, update_service=self._update_service, parent=self)
+        res = dialog.exec()
+        if res != dialog.Accepted:
+            ver_str = getattr(update_info, "version", "")
+            self.notification_bar.show_action(
+                "info",
+                f"JobPilot v{ver_str} update deferred. We'll ask again next time.",
+                "Install Now",
+                lambda: UpdateDialog(update_info=update_info, update_service=self._update_service, parent=self).exec(),
+                duration_ms=8000,
+            )
 
     def closeEvent(self, event) -> None:
         """Gracefully stops timers, background workers, and coordinates system teardown."""
+        import logging
+        _log = logging.getLogger(__name__)
+
+        if hasattr(self, "_update_worker") and self._update_worker and self._update_worker.isRunning():
+            try:
+                self._update_worker.wait(1500)
+            except Exception as exc:
+                _log.debug("Notice waiting for update worker: %s", exc)
+
         if hasattr(self, "outreach_coordinator") and self.outreach_coordinator:
             try:
                 self.outreach_coordinator.stop()
-            except Exception:
-                pass
+            except Exception as exc:
+                _log.debug("Notice stopping outreach_coordinator: %s", exc)
 
-        dashboard = self.view_instances.get("dashboard")
-        if dashboard and hasattr(dashboard, "stop_workers"):
-            try:
-                dashboard.stop_workers()
-            except Exception:
-                pass
+        for view in self.view_instances.values():
+            if view and hasattr(view, "stop_workers"):
+                try:
+                    view.stop_workers()
+                except Exception as exc:
+                    _log.debug("Notice stopping view workers: %s", exc)
         logs_view = self.view_instances.get("logs")
         if logs_view and hasattr(logs_view, "_poll_timer") and logs_view._poll_timer.isActive():
             try:
                 logs_view._poll_timer.stop()
-            except Exception:
-                pass
+            except Exception as exc:
+                _log.debug("Notice stopping logs poll timer: %s", exc)
 
         # Trigger authoritative application lifecycle shutdown
         try:
             from app.services.os.lifecycle_manager import ApplicationLifecycleManager
             ApplicationLifecycleManager.shutdown_application(timeout_ms=2500)
-        except Exception:
-            pass
+        except Exception as exc:
+            _log.debug("Notice during lifecycle shutdown: %s", exc)
 
         super().closeEvent(event)
 

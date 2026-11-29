@@ -8,6 +8,7 @@ and cross-platform comparative metrics.
 
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
+from html import escape as _html_escape
 import statistics
 from typing import Any, Dict, List, Optional, Tuple, Union
 
@@ -431,17 +432,32 @@ class AnalyticsService:
         f = f or AnalyticsFilter()
         start_date, end_date = self.resolve_filter_dates(f)
 
-        # Default fallback to 30 days if unbounded
-        if not start_date or not end_date:
-            start_date, end_date = get_local_date_bounds("30D")
-
-        # Determine bucketing: daily if <= 35 days, else weekly
-        total_days = max(1, (end_date - start_date).days + 1)
-        bucket_by_week = total_days > 35
-
         with get_db_session(self._session_factory) as session:
-            # Query all matching applications with timestamps in range
             date_col = func.coalesce(Application.applied_at, Application.created_at)
+
+            # For unbounded ("ALL") filters, span from earliest matching submission to today
+            if not start_date or not end_date:
+                bounds_stmt = (
+                    select(func.min(date_col), func.max(date_col))
+                    .select_from(Application)
+                    .join(Job, Application.job_id == Job.id)
+                )
+                bounds_stmt = self._apply_application_filters(bounds_stmt, f, start_date, end_date)
+                min_dt, max_dt = session.execute(bounds_stmt).one()
+                if min_dt and max_dt:
+                    local_min = to_local_datetime(min_dt)
+                    local_max = to_local_datetime(max_dt)
+                    _, today_end = get_local_date_bounds("TODAY")
+                    start_date = start_date or min_dt
+                    end_date = end_date or max(max_dt, today_end or max_dt)
+                else:
+                    start_date, end_date = get_local_date_bounds("30D")
+
+            # Determine bucketing: daily if <= 35 days, else weekly
+            total_days = max(1, (end_date - start_date).days + 1)
+            bucket_by_week = total_days > 35
+
+            # Query all matching applications with timestamps in range
             stmt = (
                 select(
                     Application.id,
@@ -471,17 +487,20 @@ class AnalyticsService:
                 q_i = select(Interview.application_id).where(Interview.application_id.in_(app_ids))
                 iv_apps = set(session.scalars(q_i).all())
 
-            # Generate buckets
+            # Generate buckets using local calendar dates
             bucket_labels: List[str] = []
             apps_counts: List[int] = []
             resp_counts: List[int] = []
             iv_counts: List[int] = []
 
+            local_start = to_local_datetime(start_date)
+            local_end = to_local_datetime(end_date)
+
             if not bucket_by_week:
                 # Daily buckets
-                day_buckets: Dict[str, Dict[str, int]] = {}
-                cur = start_date
-                while cur <= end_date:
+                day_buckets: Dict[str, Dict[str, Any]] = {}
+                cur = local_start
+                while cur.date() <= local_end.date():
                     key = cur.strftime("%Y-%m-%d")
                     label = cur.strftime("%b %d")
                     day_buckets[key] = {"apps": 0, "resp": 0, "iv": 0, "label": label}
@@ -489,7 +508,8 @@ class AnalyticsService:
 
                 for app_id, dt_val, status in rows:
                     if dt_val:
-                        key = dt_val.strftime("%Y-%m-%d")
+                        local_dt = to_local_datetime(dt_val)
+                        key = local_dt.strftime("%Y-%m-%d")
                         if key in day_buckets:
                             day_buckets[key]["apps"] += 1
                             if app_id in resp_apps or status in PROGRESSED_STATUSES:
@@ -497,34 +517,37 @@ class AnalyticsService:
                             if app_id in iv_apps:
                                 day_buckets[key]["iv"] += 1
 
-                for k, data in day_buckets.items():
+                for data in day_buckets.values():
                     bucket_labels.append(data["label"])
                     apps_counts.append(data["apps"])
                     resp_counts.append(data["resp"])
                     iv_counts.append(data["iv"])
             else:
                 # Weekly buckets
-                cur = start_date
-                while cur <= end_date:
-                    w_end = min(end_date, cur + timedelta(days=6))
-                    label = f"{cur.strftime('%b %d')}-{w_end.strftime('%d')}"
+                cur_date = local_start.date()
+                end_date_local = local_end.date()
+                while cur_date <= end_date_local:
+                    w_end_date = min(end_date_local, cur_date + timedelta(days=6))
+                    label = f"{cur_date.strftime('%b %d')}-{w_end_date.strftime('%d')}"
                     bucket_labels.append(label)
 
                     w_apps = 0
                     w_resp = 0
                     w_iv = 0
                     for app_id, dt_val, status in rows:
-                        if dt_val and cur <= dt_val <= w_end:
-                            w_apps += 1
-                            if app_id in resp_apps or status in PROGRESSED_STATUSES:
-                                w_resp += 1
-                            if app_id in iv_apps:
-                                w_iv += 1
+                        if dt_val:
+                            d = to_local_datetime(dt_val).date()
+                            if cur_date <= d <= w_end_date:
+                                w_apps += 1
+                                if app_id in resp_apps or status in PROGRESSED_STATUSES:
+                                    w_resp += 1
+                                if app_id in iv_apps:
+                                    w_iv += 1
 
                     apps_counts.append(w_apps)
                     resp_counts.append(w_resp)
                     iv_counts.append(w_iv)
-                    cur += timedelta(days=7)
+                    cur_date += timedelta(days=7)
 
             return {
                 "x_labels": bucket_labels,
@@ -917,6 +940,137 @@ class AnalyticsService:
                 )
 
         return "\n".join(lines)
+
+    def export_to_html(self, f: Optional[AnalyticsFilter] = None) -> str:
+        """Exports a self-contained, offline HTML pipeline report for the active filter."""
+        f = f or AnalyticsFilter()
+        start_date, end_date = self.resolve_filter_dates(f)
+        summary = self.get_summary_metrics(f)
+        funnel = self.get_funnel_flow(f)
+        platforms = self.get_platform_performance(f)
+
+        def _val(metric: Any) -> Any:
+            return metric.value if isinstance(metric, MetricWithComparison) else metric
+
+        total_sub = int(_val(summary.get("total_submitted", 0)) or 0)
+        progressed = int(_val(summary.get("progressed_count", 0)) or 0)
+        interviews = int(_val(summary.get("interviews_count", 0)) or 0)
+        offers = int(_val(summary.get("offers_count", 0)) or 0)
+        resp_rate = float(_val(summary.get("response_rate", 0.0)) or 0.0)
+
+        funnel_items = [
+            ("Submitted", total_sub),
+            ("Progressed", progressed),
+            ("Interviews", interviews),
+            ("Offers", offers),
+        ]
+        max_funnel = max((v for _, v in funnel_items), default=1) or 1
+        funnel_bars = "".join(
+            f"<div class='bar-row'><span class='lbl'>{_html_escape(label)}</span>"
+            f"<span class='track'><span class='fill' style='width:{(val / max_funnel * 100):.1f}%'></span></span>"
+            f"<span class='num'>{val}</span></div>"
+            for label, val in funnel_items
+        )
+
+        max_plat = max((int(p.get("submitted", 0) or 0) for p in platforms), default=1) or 1
+        plat_bars = "".join(
+            f"<div class='bar-row'><span class='lbl'>{_html_escape(str(p.get('platform', 'unknown')))}</span>"
+            f"<span class='track'><span class='fill alt' style='width:{(int(p.get('submitted', 0) or 0) / max_plat * 100):.1f}%'></span></span>"
+            f"<span class='num'>{int(p.get('submitted', 0) or 0)}</span></div>"
+            for p in platforms
+        ) or "<p class='muted'>No platform submissions in this filter.</p>"
+
+        rows_html: List[str] = []
+        with get_db_session(self._session_factory) as session:
+            stmt = select(Application).join(Job, Application.job_id == Job.id)
+            stmt = self._apply_application_filters(stmt, f, start_date, end_date)
+            apps = session.scalars(stmt).all()
+            for a in apps:
+                title = _html_escape(a.job.title or "")
+                comp = _html_escape(a.job.company_raw or "")
+                plat = _html_escape(a.job.platform or "unknown")
+                st = _html_escape(a.status or "SUBMITTED")
+                dt = a.applied_at.strftime("%Y-%m-%d") if a.applied_at else (a.created_at.strftime("%Y-%m-%d") if a.created_at else "")
+                iv_cnt = len(a.interviews or [])
+                has_offer = "Yes" if a.offer else "No"
+                rows_html.append(
+                    f"<tr><td>{a.id}</td><td>{title}</td><td>{comp}</td>"
+                    f"<td>{plat}</td><td><span class='badge'>{st}</span></td>"
+                    f"<td>{_html_escape(dt)}</td><td>{iv_cnt}</td><td>{has_offer}</td></tr>"
+                )
+
+        table_body = "".join(rows_html) or "<tr><td colspan='8' class='muted'>No matching applications.</td></tr>"
+        generated = _html_escape(utc_now().strftime("%Y-%m-%d %H:%M UTC"))
+        preset_label = _html_escape(f.date_preset or "ALL")
+
+        return f"""<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>JobPilot Pipeline Report</title>
+<style>
+:root{{--bg:#f8fafc;--card:#ffffff;--fg:#0f172a;--muted:#64748b;--border:#e2e8f0;--accent:#2563eb;--alt:#0d9488;}}
+@media(prefers-color-scheme:dark){{:root{{--bg:#0f172a;--card:#1e293b;--fg:#f1f5f9;--muted:#94a3b8;--border:#334155;--accent:#3b82f6;--alt:#14b8a6;}}}}
+*{{box-sizing:border-box;}}
+body{{margin:0;padding:24px;font-family:system-ui,-apple-system,sans-serif;background:var(--bg);color:var(--fg);line-height:1.45;}}
+.wrap{{max-width:1100px;margin:0 auto;}}
+header{{display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:8px;margin-bottom:20px;}}
+h1{{margin:0;font-size:1.5rem;}}
+.muted{{color:var(--muted);font-size:0.875rem;}}
+.kpis{{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin-bottom:20px;}}
+.card{{background:var(--card);border:1px solid var(--border);border-radius:10px;padding:14px 16px;}}
+.kpi-val{{font-size:1.6rem;font-weight:700;margin-top:4px;}}
+.grid2{{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px;margin-bottom:20px;}}
+.bar-row{{display:grid;grid-template-columns:110px 1fr 48px;align-items:center;gap:10px;margin:8px 0;font-size:0.875rem;}}
+.track{{background:var(--border);height:10px;border-radius:999px;overflow:hidden;}}
+.fill{{display:block;height:100%;background:var(--accent);border-radius:999px;}}
+.fill.alt{{background:var(--alt);}}
+.num{{text-align:right;font-variant-numeric:tabular-nums;font-weight:600;}}
+input[type=search]{{width:100%;max-width:340px;padding:8px 12px;border:1px solid var(--border);border-radius:8px;background:var(--bg);color:var(--fg);margin-bottom:12px;}}
+table{{width:100%;border-collapse:collapse;font-size:0.875rem;}}
+th,td{{text-align:left;padding:10px 8px;border-bottom:1px solid var(--border);}}
+th{{color:var(--muted);font-weight:600;}}
+.badge{{display:inline-block;padding:2px 8px;border-radius:999px;background:var(--border);font-size:0.75rem;font-weight:600;}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>JobPilot Recruitment Pipeline Report</h1>
+    <span class="muted">Preset: {preset_label} | Generated: {generated}</span>
+  </header>
+  <section class="kpis">
+    <div class="card"><div class="muted">Submitted</div><div class="kpi-val">{total_sub}</div></div>
+    <div class="card"><div class="muted">Progressed</div><div class="kpi-val">{progressed}</div></div>
+    <div class="card"><div class="muted">Interviews</div><div class="kpi-val">{interviews}</div></div>
+    <div class="card"><div class="muted">Offers</div><div class="kpi-val">{offers}</div></div>
+    <div class="card"><div class="muted">Response Rate</div><div class="kpi-val">{resp_rate:.1f}%</div></div>
+  </section>
+  <section class="grid2">
+    <div class="card"><h3>Conversion Funnel</h3>{funnel_bars}</div>
+    <div class="card"><h3>Platform Breakdown</h3>{plat_bars}</div>
+  </section>
+  <section class="card">
+    <h3>Applications</h3>
+    <input type="search" id="q" placeholder="Filter by title, company, platform, or status..." oninput="filterRows()">
+    <table>
+      <thead><tr><th>ID</th><th>Title</th><th>Company</th><th>Platform</th><th>Status</th><th>Date</th><th>Interviews</th><th>Offer</th></tr></thead>
+      <tbody id="rows">{table_body}</tbody>
+    </table>
+  </section>
+</div>
+<script>
+function filterRows(){{
+  var q=document.getElementById('q').value.toLowerCase();
+  var trs=document.getElementById('rows').getElementsByTagName('tr');
+  for(var i=0;i<trs.length;i++){{
+    trs[i].style.display=trs[i].textContent.toLowerCase().indexOf(q)!==-1?'':'none';
+  }}
+}}
+</script>
+</body>
+</html>"""
 
     # -----------------------------------------------------------------------
     # Backwards Compatibility Methods (for existing callers and legacy tests)

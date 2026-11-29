@@ -287,14 +287,22 @@ class BackupService:
                 pre_restore_bak = self.db_path.with_suffix(".db.pre_restore.bak")
                 shutil.copy2(self.db_path, pre_restore_bak)
 
-            # 7. Atomic replacement of database
+            # 7. Atomic replacement of database (with retry for Windows WinError 32 handle release)
             if staged_db.exists():
+                import time
                 self.db_path.parent.mkdir(parents=True, exist_ok=True)
-                for ext in ("-wal", "-shm"):
-                    wal_f = Path(str(self.db_path) + ext)
-                    if wal_f.exists():
-                        wal_f.unlink(missing_ok=True)
-                shutil.copy2(staged_db, self.db_path)
+                for attempt in range(4):
+                    try:
+                        for ext in ("-wal", "-shm"):
+                            wal_f = Path(str(self.db_path) + ext)
+                            if wal_f.exists():
+                                wal_f.unlink(missing_ok=True)
+                        shutil.copy2(staged_db, self.db_path)
+                        break
+                    except PermissionError:
+                        if attempt == 3:
+                            raise
+                        time.sleep(0.15)
 
 
 

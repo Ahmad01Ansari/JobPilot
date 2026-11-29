@@ -95,7 +95,7 @@ class AddManualJobDialog(QDialog):
         form.addRow("Company *", self.txt_company)
 
         self.cmb_platform = QComboBox()
-        self.cmb_platform.addItems(["manual", "referral", "email", "linkedin", "naukri", "indeed", "foundit", "glassdoor"])
+        self.cmb_platform.addItems(["manual", "referral", "email", "linkedin", "naukri", "indeed", "foundit", "glassdoor", "instahyre", "wellfound", "unstop", "internshala", "hirist"])
         form.addRow("Source / Channel", self.cmb_platform)
 
         self.txt_location = QLineEdit()

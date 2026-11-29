@@ -33,7 +33,7 @@ class GlassdoorRotator:
         gd_cfg = get_platform("glassdoor", user_id=self.user_id) or {}
         exp_years = gd_cfg.get("current_experience") or gd_cfg.get("experience_years") or 5
         pause = gd_cfg.get("pause_before_submit", False)
-        qual_engine = QualificationEngine(
+        self.qual_engine = QualificationEngine(
             candidate_experience=exp_years,
             negative_title_words=gd_cfg.get("negative_title_words"),
             bad_words=gd_cfg.get("bad_words"),
@@ -41,7 +41,7 @@ class GlassdoorRotator:
         self.applier = applier or GlassdoorApplier(
             browser=self.browser,
             tracker=self.tracker,
-            qualification_engine=qual_engine,
+            qualification_engine=self.qual_engine,
             automation_bridge=self.automation_bridge,
             pause_before_submit=pause,
             user_id=self.user_id,
@@ -115,8 +115,8 @@ class GlassdoorRotator:
 
         # 2. Iterate search terms
         for term in search_terms:
-            if hasattr(qual_engine, "set_active_search_term"):
-                qual_engine.set_active_search_term(term)
+            if hasattr(self.qual_engine, "set_active_search_term"):
+                self.qual_engine.set_active_search_term(term)
             if stop_check and stop_check():
                 print_lg("[GlassdoorRotator] Stop requested before keyword.")
                 break

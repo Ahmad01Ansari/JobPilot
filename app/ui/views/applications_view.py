@@ -1127,7 +1127,7 @@ class ApplicationsView(QWidget):
 
         # Platform Filter
         self.cmb_platform = QComboBox()
-        self.cmb_platform.addItems(["All Platforms", "LinkedIn", "Naukri", "Indeed", "Foundit", "Glassdoor", "Manual"])
+        self.cmb_platform.addItems(["All Platforms", "LinkedIn", "Naukri", "Indeed", "Foundit", "Glassdoor", "InstaHyre", "Wellfound", "Unstop", "Manual"])
         self.cmb_platform.currentIndexChanged.connect(self._on_platform_filter_changed)
         self._style_combo(self.cmb_platform)
         filter_row.addWidget(self.cmb_platform)

@@ -167,6 +167,26 @@ class CredentialsSection(QWidget):
         self.card_glassdoor.edit_clicked.connect(self._open_credential_dialog)
         layout.addWidget(self.card_glassdoor)
 
+        self.card_instahyre = PlatformCard("instahyre", "InstaHyre", "briefcase", self)
+        self.card_instahyre.edit_clicked.connect(self._open_credential_dialog)
+        layout.addWidget(self.card_instahyre)
+
+        self.card_wellfound = PlatformCard("wellfound", "Wellfound", "briefcase", self)
+        self.card_wellfound.edit_clicked.connect(self._open_credential_dialog)
+        layout.addWidget(self.card_wellfound)
+
+        self.card_unstop = PlatformCard("unstop", "Unstop", "briefcase", self)
+        self.card_unstop.edit_clicked.connect(self._open_credential_dialog)
+        layout.addWidget(self.card_unstop)
+
+        self.card_internshala = PlatformCard("internshala", "Internshala", "briefcase", self)
+        self.card_internshala.edit_clicked.connect(self._open_credential_dialog)
+        layout.addWidget(self.card_internshala)
+
+        self.card_hirist = PlatformCard("hirist", "Hirist", "briefcase", self)
+        self.card_hirist.edit_clicked.connect(self._open_credential_dialog)
+        layout.addWidget(self.card_hirist)
+
         self.card_workday = PlatformCard("workday", "Workday / Universal ATS", "shield", self)
         self.card_workday.edit_clicked.connect(self._open_credential_dialog)
         self.card_workday.secondary_clicked.connect(self._open_workday_accounts_dialog)
@@ -378,6 +398,11 @@ class CredentialsSection(QWidget):
             "indeed": "Indeed",
             "foundit": "Foundit (Monster India)",
             "glassdoor": "Glassdoor",
+            "instahyre": "InstaHyre",
+            "wellfound": "Wellfound",
+            "unstop": "Unstop",
+            "internshala": "Internshala",
+            "hirist": "Hirist",
             "workday": "Workday / Universal ATS",
         }
         name = names.get(platform_key, platform_key.title())
@@ -418,6 +443,26 @@ class CredentialsSection(QWidget):
         # Glassdoor
         gd_user, gd_pwd = self.secrets_service.get_platform_credentials("glassdoor")
         self.card_glassdoor.set_configured(gd_user, bool(gd_pwd))
+
+        # InstaHyre
+        ih_user, ih_pwd = self.secrets_service.get_platform_credentials("instahyre")
+        self.card_instahyre.set_configured(ih_user, bool(ih_pwd))
+
+        # Wellfound
+        wf_user, wf_pwd = self.secrets_service.get_platform_credentials("wellfound")
+        self.card_wellfound.set_configured(wf_user, bool(wf_pwd))
+
+        # Unstop
+        us_user, us_pwd = self.secrets_service.get_platform_credentials("unstop")
+        self.card_unstop.set_configured(us_user, bool(us_pwd))
+
+        # Internshala
+        is_user, is_pwd = self.secrets_service.get_platform_credentials("internshala")
+        self.card_internshala.set_configured(is_user, bool(is_pwd))
+
+        # Hirist
+        hr_user, hr_pwd = self.secrets_service.get_platform_credentials("hirist")
+        self.card_hirist.set_configured(hr_user, bool(hr_pwd))
 
         # Workday / Universal ATS
         wd_user, wd_pwd = self.secrets_service.get_platform_credentials("workday")

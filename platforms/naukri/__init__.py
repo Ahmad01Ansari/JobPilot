@@ -38,6 +38,7 @@ from platforms.naukri.rotator import (
     TermStats,
     RotationJobItem,
 )
+from platforms.naukri.profile_sync import NaukriProfileSync
 
 __all__ = [
     "NaukriBrowser",

@@ -6,6 +6,8 @@ STRICT INVARIANT: NEVER stores credentials, API keys, or raw passwords.
 
 import json
 import logging
+import os
+import sys
 from dataclasses import dataclass, field, asdict
 from datetime import datetime
 from pathlib import Path
@@ -14,7 +16,21 @@ from typing import List, Optional, Dict, Any
 logger = logging.getLogger(__name__)
 
 SETUP_SCHEMA_VERSION = "2.1.0"
-DEFAULT_SETUP_STATE_PATH = Path("config") / "setup.json"
+
+
+def _resolve_default_setup_state_path() -> Path:
+    """Resolve a writable setup.json path across dev checkouts and frozen macOS/Windows bundles."""
+    local_cfg = Path("config")
+    if not getattr(sys, "frozen", False) and local_cfg.is_dir() and os.access(local_cfg, os.W_OK):
+        return local_cfg / "setup.json"
+    try:
+        from app.services.os.app_paths import AppPaths
+        return AppPaths.get_user_data_dir() / "config" / "setup.json"
+    except Exception:
+        return local_cfg / "setup.json"
+
+
+DEFAULT_SETUP_STATE_PATH = _resolve_default_setup_state_path()
 
 SETUP_STEP_KEYS = [
     "welcome",

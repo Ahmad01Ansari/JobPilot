@@ -5,6 +5,7 @@ modern AI chat typography, and high-resolution milestone step stepper widgets.
 """
 
 import html
+import logging
 import re
 from typing import Callable, Dict, List, Optional
 from PySide6.QtCore import QTimer, Qt, Signal
@@ -17,6 +18,7 @@ from PySide6.QtWidgets import (
     QPlainTextEdit,
     QPushButton,
     QScrollArea,
+    QSizePolicy,
     QVBoxLayout,
     QWidget,
 )
@@ -214,6 +216,7 @@ class UserMessageCard(QFrame):
     def __init__(self, message: PilotMessage, parent=None):
         super().__init__(parent)
         self.message = message
+        self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Maximum)
         self.setStyleSheet(f"""
             UserMessageCard {{
                 background-color: {COLORS.get('surface_hover', '#262C36')};
@@ -389,6 +392,7 @@ class NeedsYouCard(QFrame):
         is_open = inv is not None and inv.status == InterventionStatus.OPEN
         border_style = f"2px solid {COLORS.get('warning', '#D29922')}" if is_open else f"1px solid {COLORS.get('border', '#262C36')}"
 
+        self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Maximum)
         self.setStyleSheet(f"""
             NeedsYouCard {{
                 background-color: {COLORS.get('surface_alt', '#1C2128')};
@@ -591,6 +595,7 @@ class NeedsYouCard(QFrame):
             self._submit_btn.setEnabled(False)
             self._submit_btn.setCursor(Qt.ArrowCursor)
 
+        self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Maximum)
         self.setStyleSheet(f"""
             NeedsYouCard {{
                 background-color: {COLORS.get('surface_alt', '#1C2128')};
@@ -622,10 +627,9 @@ class NeedsYouCard(QFrame):
 
     def _submit_answer(self, val: str):
         inv = self.message.intervention
-        if not inv or inv.status != InterventionStatus.OPEN:
+        if getattr(self, "_submitted", False) or not inv or inv.status != InterventionStatus.OPEN:
             return
-        inv.status = InterventionStatus.ANSWERED
-        inv.answer = val
+        self._submitted = True
         self.disable_controls(reason=f"Resolved with: {val}")
         self.answered.emit(inv.id, val)
 
@@ -640,6 +644,7 @@ class RuleChangeCard(QFrame):
         self.message = message
         change = message.rule_change
 
+        self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Maximum)
         self.setStyleSheet(f"""
             RuleChangeCard {{
                 background-color: {COLORS.get('surface_alt', '#1C2128')};
@@ -696,6 +701,7 @@ class AutomationConsoleBox(QFrame):
         super().__init__(parent)
         self.platform_name = platform_name
         self.setFixedHeight(248)
+        self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Maximum)
         self.setStyleSheet(f"""
             AutomationConsoleBox {{
                 background-color: #0D1117;
@@ -987,6 +993,7 @@ class AgentSimulationBox(QFrame):
         self._pending_completed: bool = False
         self._pulse_tick: int = 0
 
+        self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Maximum)
         self.setStyleSheet(f"""
             AgentSimulationBox {{
                 background-color: #0D1117;
@@ -1051,7 +1058,10 @@ class AgentSimulationBox(QFrame):
         self.scroll_area.setWidgetResizable(True)
         self.scroll_area.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         self.scroll_area.setVerticalScrollBarPolicy(Qt.ScrollBarAsNeeded)
-        self.scroll_area.setFixedHeight(126)
+        self.scroll_area.setMinimumHeight(0)
+        self.scroll_area.setMaximumHeight(126)
+        self.scroll_area.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
+        self.scroll_area.setFixedHeight(22)
         self.scroll_area.setStyleSheet("""
             QScrollArea {
                 background: transparent;
@@ -1081,6 +1091,7 @@ class AgentSimulationBox(QFrame):
         self.steps_layout = QVBoxLayout(self.steps_container)
         self.steps_layout.setContentsMargins(0, 0, 0, 0)
         self.steps_layout.setSpacing(4)
+        self.steps_layout.setAlignment(Qt.AlignTop)
         self.scroll_area.setWidget(self.steps_container)
         root_layout.addWidget(self.scroll_area)
 
@@ -1129,7 +1140,33 @@ class AgentSimulationBox(QFrame):
         if all_done and self._step_widgets:
             self.mark_completed(immediate=True)
 
+        self._sync_scroll_height()
+        QTimer.singleShot(20, self._sync_scroll_height)
         QTimer.singleShot(40, self._scroll_to_bottom)
+
+    def _sync_scroll_height(self):
+        try:
+            if self._step_widgets:
+                avail_w = self.scroll_area.viewport().width()
+                rows_h = 0
+                for w in self._step_widgets:
+                    if avail_w > 50 and w.hasHeightForWidth():
+                        h = w.heightForWidth(avail_w)
+                    elif avail_w > 50 and w.height() > 0:
+                        h = w.height()
+                    else:
+                        h = 18
+                    rows_h += max(18, h)
+                content_h = rows_h + max(0, len(self._step_widgets) - 1) * 4
+                box_h = min(126, content_h + 2)
+                self.scroll_area.setFixedHeight(box_h)
+            else:
+                self.scroll_area.setFixedHeight(0)
+            self.updateGeometry()
+            if self.parentWidget():
+                self.parentWidget().updateGeometry()
+        except Exception as exc:
+            logging.getLogger(__name__).debug("AgentSimulationBox._sync_scroll_height failed: %s", exc)
 
     def _scroll_to_bottom(self):
         try:
@@ -1191,13 +1228,17 @@ class AgentSimulationBox(QFrame):
 class PilotMessageCard(QFrame):
     """Clean bubble displaying AI Pilot responses and step lists."""
 
+    intervention_answered = Signal(str, str)
+
     def __init__(self, message: PilotMessage, is_live: bool = False, parent=None):
         super().__init__(parent)
         self.message = message
         self.is_live = is_live
         self.console_box: Optional[AutomationConsoleBox] = None
         self.simulation_box: Optional[AgentSimulationBox] = None
+        self._intervention_card: Optional[NeedsYouCard] = None
 
+        self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Maximum)
         self.setStyleSheet(f"""
             PilotMessageCard {{
                 background-color: {COLORS.get('surface', '#161B22')};
@@ -1231,6 +1272,7 @@ class PilotMessageCard(QFrame):
         self.body.setWordWrap(True)
         self.body.setText(format_pilot_markdown(message.body))
         self.body.setStyleSheet("font-size: 13px; line-height: 1.5;")
+        self.body.setVisible(bool((message.body or "").strip()))
         self.main_layout.addWidget(self.body)
 
         is_automation = (
@@ -1260,6 +1302,13 @@ class PilotMessageCard(QFrame):
             self.main_layout.addWidget(self.console_box)
         elif message.steps:
             self._build_simulation_box()
+        self._sync_intervention_card(message)
+
+    def _sync_intervention_card(self, message: PilotMessage):
+        if message.intervention is not None and self._intervention_card is None:
+            self._intervention_card = NeedsYouCard(message)
+            self._intervention_card.answered.connect(self.intervention_answered.emit)
+            self.main_layout.addWidget(self._intervention_card)
 
     def _build_simulation_box(self):
         if self.simulation_box:
@@ -1314,6 +1363,7 @@ class PilotMessageCard(QFrame):
         """Updates the card's body and transitions all simulation steps to completed."""
         self.message = message
         self.body.setText(format_pilot_markdown(message.body))
+        self.body.setVisible(bool((message.body or "").strip()))
 
         is_automation = (
             message.action_type in (PilotActionType.START_AUTOMATION, PilotActionType.APPLY_JOBS)
@@ -1347,4 +1397,4 @@ class PilotMessageCard(QFrame):
             self.simulation_box.mark_completed()
         elif message.steps:
             self._build_simulation_box()
-            self.simulation_box.mark_completed()
+        self._sync_intervention_card(message)

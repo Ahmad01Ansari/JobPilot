@@ -567,6 +567,11 @@ class AutomationWorker(QThread):
                 ("indeed", "Indeed", self._run_indeed_engine),
                 ("foundit", "Foundit", self._run_foundit_engine),
                 ("glassdoor", "Glassdoor", self._run_glassdoor_engine),
+                ("instahyre", "InstaHyre", self._run_instahyre_engine),
+                ("wellfound", "Wellfound", self._run_wellfound_engine),
+                ("unstop", "Unstop", self._run_unstop_engine),
+                ("internshala", "Internshala", self._run_internshala_engine),
+                ("hirist", "Hirist", self._run_hirist_engine),
             ]
 
             enabled_platforms = [
@@ -651,6 +656,16 @@ class AutomationWorker(QThread):
             self._run_foundit_engine()
         elif self.platform == "glassdoor":
             self._run_glassdoor_engine()
+        elif self.platform == "instahyre":
+            self._run_instahyre_engine()
+        elif self.platform == "wellfound":
+            self._run_wellfound_engine()
+        elif self.platform == "unstop":
+            self._run_unstop_engine()
+        elif self.platform == "internshala":
+            self._run_internshala_engine()
+        elif self.platform == "hirist":
+            self._run_hirist_engine()
         elif self.platform == "universal":
             self._run_universal_engine()
         else:
@@ -662,6 +677,17 @@ class AutomationWorker(QThread):
         applied_count = 0
         try:
             from platforms.router import PlatformRouter
+            from app.services.platform_service import PlatformService
+
+            p_cfg = PlatformService().get_platform_config("linkedin") or {}
+            apply_mode = str(p_cfg.get("apply_mode", "EASY_APPLY_ONLY")).upper()
+            ctx_mode = (getattr(self, "candidate_context", None) or {}).get("linkedin_mode")
+            run_mode = (
+                str(ctx_mode).strip().lower()
+                if ctx_mode
+                else ("setup_profile" if apply_mode == "SETUP_PROFILE" else "apply_jobs")
+            )
+
             router = PlatformRouter()
             if hasattr(router, "linkedin_platform") and router.linkedin_platform:
                 router.linkedin_platform.platform_config = router.linkedin_platform.platform_config or {}
@@ -672,13 +698,24 @@ class AutomationWorker(QThread):
                     router.linkedin_platform.platform_config["is_batch_run"] = True
                     router.linkedin_platform.platform_config["switch_number"] = max_applications
             self._active_router = router
-            self.emit_activity("Portal Navigation: Connecting to LinkedIn jobs search...")
-            res = router.run_linkedin(
-                stop_check=self.is_stop_requested,
-                log_callback=self.emit_activity,
-            )
-            applied_count = int(res.get("jobs_applied", 0))
-            self.emit_activity(f"LinkedIn session ended: {res.get('status', 'finished')} (Applied: {applied_count})")
+            if run_mode == "setup_profile":
+                self.emit_activity("Portal Navigation: Syncing JobPilot profile onto LinkedIn...")
+                res = router.run_linkedin(
+                    stop_check=self.is_stop_requested,
+                    log_callback=self.emit_activity,
+                    mode="setup_profile",
+                )
+                self.emit_activity(
+                    f"LinkedIn profile sync finished: updated={res.get('updated_fields', [])}, skipped={res.get('skipped_fields', [])}"
+                )
+            else:
+                self.emit_activity("Portal Navigation: Connecting to LinkedIn jobs search...")
+                res = router.run_linkedin(
+                    stop_check=self.is_stop_requested,
+                    log_callback=self.emit_activity,
+                )
+                applied_count = int(res.get("jobs_applied", 0))
+                self.emit_activity(f"LinkedIn session ended: {res.get('status', 'finished')} (Applied: {applied_count})")
         except Exception as e:
             if not self.is_stop_requested():
                 self.record_error(f"LinkedIn engine error: {e}")
@@ -726,10 +763,18 @@ class AutomationWorker(QThread):
                     return 0
                 if self.is_stop_requested():
                     return 0
-                self.emit_activity("Portal Navigation: Active session confirmed. Beginning multi-query job search...")
-                stats = platform.search_and_apply(stop_check=self.is_stop_requested)
-                applied_count = int(stats.get("jobs_applied", 0))
-                self.emit_activity(f"Naukri session completed. Applied: {applied_count}")
+                ctx_mode = (getattr(self, "candidate_context", None) or {}).get("naukri_mode")
+                if str(ctx_mode or "").strip().lower() == "setup_profile":
+                    self.emit_activity("Portal Navigation: Syncing JobPilot profile onto Naukri...")
+                    res = platform.sync_profile()
+                    self.emit_activity(
+                        f"Naukri profile sync finished: updated={res.get('updated_fields', [])}, skipped={res.get('skipped_fields', [])}"
+                    )
+                else:
+                    self.emit_activity("Portal Navigation: Active session confirmed. Beginning multi-query job search...")
+                    stats = platform.search_and_apply(stop_check=self.is_stop_requested)
+                    applied_count = int(stats.get("jobs_applied", 0))
+                    self.emit_activity(f"Naukri session completed. Applied: {applied_count}")
             finally:
                 platform.close()
         except Exception as e:
@@ -779,10 +824,19 @@ class AutomationWorker(QThread):
                     return 0
                 if self.is_stop_requested():
                     return 0
-                self.emit_activity("Portal Navigation: Active session confirmed. Beginning multi-query rotation search...")
-                stats = platform.search_and_apply(stop_check=self.is_stop_requested)
-                applied_count = int(stats.get("jobs_applied", 0))
-                self.emit_activity(f"Indeed session completed. Applied: {applied_count}")
+                ctx_mode = (getattr(self, "candidate_context", None) or {}).get("indeed_mode")
+                apply_mode = str(platform.platform_config.get("apply_mode", "EASY_APPLY_ONLY")).upper()
+                if str(ctx_mode or "").strip().lower() == "setup_profile" or apply_mode == "SETUP_PROFILE":
+                    self.emit_activity("Portal Navigation: Syncing JobPilot profile onto Indeed...")
+                    res = platform.sync_profile()
+                    self.emit_activity(
+                        f"Indeed profile sync finished: updated={res.get('updated_fields', [])}, skipped={res.get('skipped_fields', [])}"
+                    )
+                else:
+                    self.emit_activity("Portal Navigation: Active session confirmed. Beginning multi-query rotation search...")
+                    stats = platform.search_and_apply(stop_check=self.is_stop_requested)
+                    applied_count = int(stats.get("jobs_applied", 0))
+                    self.emit_activity(f"Indeed session completed. Applied: {applied_count}")
             finally:
                 platform.close()
         except Exception as e:
@@ -830,9 +884,18 @@ class AutomationWorker(QThread):
                     return 0
                 if self.is_stop_requested():
                     return 0
-                stats = platform.search_and_apply(stop_check=self.is_stop_requested, log_callback=self.emit_activity)
-                applied_count = int(stats.get("jobs_applied", 0))
-                self.emit_activity(f"Foundit session completed. Applied: {applied_count}")
+                ctx_mode = (getattr(self, "candidate_context", None) or {}).get("foundit_mode")
+                apply_mode = str(p_cfg.get("apply_mode", "EASY_APPLY_ONLY")).upper()
+                if str(ctx_mode or "").strip().lower() == "setup_profile" or apply_mode == "SETUP_PROFILE":
+                    self.emit_activity("Portal Navigation: Syncing JobPilot profile onto Foundit...")
+                    res = platform.sync_profile()
+                    self.emit_activity(
+                        f"Foundit profile sync finished: updated={res.get('updated_fields', [])}, skipped={res.get('skipped_fields', [])}"
+                    )
+                else:
+                    stats = platform.search_and_apply(stop_check=self.is_stop_requested, log_callback=self.emit_activity)
+                    applied_count = int(stats.get("jobs_applied", 0))
+                    self.emit_activity(f"Foundit session completed. Applied: {applied_count}")
             finally:
                 platform.close()
         except Exception as e:
@@ -880,9 +943,18 @@ class AutomationWorker(QThread):
                     return 0
                 if self.is_stop_requested():
                     return 0
-                stats = platform.search_and_apply(stop_check=self.is_stop_requested, log_callback=self.emit_activity)
-                applied_count = int(stats.get("jobs_applied", 0))
-                self.emit_activity(f"Glassdoor session completed. Applied: {applied_count}")
+                ctx_mode = (getattr(self, "candidate_context", None) or {}).get("glassdoor_mode")
+                apply_mode = str(p_cfg.get("apply_mode", "EASY_APPLY_ONLY")).upper()
+                if str(ctx_mode or "").strip().lower() == "setup_profile" or apply_mode == "SETUP_PROFILE":
+                    self.emit_activity("Portal Navigation: Syncing JobPilot profile onto Glassdoor...")
+                    res = platform.sync_profile()
+                    self.emit_activity(
+                        f"Glassdoor profile sync finished: updated={res.get('updated_fields', [])}, skipped={res.get('skipped_fields', [])}"
+                    )
+                else:
+                    stats = platform.search_and_apply(stop_check=self.is_stop_requested, log_callback=self.emit_activity)
+                    applied_count = int(stats.get("jobs_applied", 0))
+                    self.emit_activity(f"Glassdoor session completed. Applied: {applied_count}")
             finally:
                 platform.close()
         except Exception as e:
@@ -891,6 +963,73 @@ class AutomationWorker(QThread):
         finally:
             self._active_platform = None
         return applied_count
+
+    def _run_rotator_engine(
+        self,
+        platform_key: str,
+        display_name: str,
+        rotator_cls: type,
+        max_applications: Optional[int] = None,
+    ) -> int:
+        """Shared runner for rotator-based platform engines (InstaHyre, Wellfound, Unstop, Internshala, Hirist)."""
+        self.emit_activity(f"Initializing {display_name} automation engine...")
+        applied_count = 0
+        try:
+            from app.services.platform_service import PlatformService
+
+            user_id = getattr(self, "user_id", 1)
+            p_cfg = PlatformService().get_platform_config(platform_key) or {}
+            extra = p_cfg.get("extra_settings") or {}
+            apply_mode = str(p_cfg.get("apply_mode", "EASY_APPLY_ONLY")).upper()
+            ctx_mode = (getattr(self, "candidate_context", None) or {}).get(f"{platform_key}_mode")
+            run_mode = (
+                str(ctx_mode).strip().lower()
+                if ctx_mode
+                else ("setup_profile" if apply_mode == "SETUP_PROFILE" else extra.get("mode", "apply_jobs"))
+            )
+
+            rotator = rotator_cls(automation_bridge=self.bridge, user_id=user_id)
+            try:
+                stats = rotator.run(mode=run_mode, stop_check=self.is_stop_requested)
+                if run_mode == "setup_profile":
+                    self.emit_activity(f"{display_name} profile sync finished: updated={stats.get('updated_fields', [])}")
+                else:
+                    applied_count = int(stats.get("submitted", 0))
+                    if max_applications is not None:
+                        applied_count = min(applied_count, int(max_applications))
+                    self.emit_activity(f"{display_name} session completed. Applied: {applied_count}")
+            finally:
+                if rotator.browser:
+                    rotator.browser.close()
+        except Exception as e:
+            if not self.is_stop_requested():
+                self.record_error(f"{display_name} engine error: {e}")
+        return applied_count
+
+    def _run_instahyre_engine(self, max_applications: Optional[int] = None) -> int:
+        """Executes InstaHyre profile sync or job application loop."""
+        from platforms.instahyre import InstahyreRotator
+        return self._run_rotator_engine("instahyre", "InstaHyre", InstahyreRotator, max_applications=max_applications)
+
+    def _run_wellfound_engine(self, max_applications: Optional[int] = None) -> int:
+        """Executes Wellfound profile sync or job application loop."""
+        from platforms.wellfound import WellfoundRotator
+        return self._run_rotator_engine("wellfound", "Wellfound", WellfoundRotator, max_applications=max_applications)
+
+    def _run_unstop_engine(self, max_applications: Optional[int] = None) -> int:
+        """Executes Unstop profile sync or job application loop."""
+        from platforms.unstop import UnstopRotator
+        return self._run_rotator_engine("unstop", "Unstop", UnstopRotator, max_applications=max_applications)
+
+    def _run_internshala_engine(self, max_applications: Optional[int] = None) -> int:
+        """Executes Internshala profile sync or job application loop."""
+        from platforms.internshala import InternshalaRotator
+        return self._run_rotator_engine("internshala", "Internshala", InternshalaRotator, max_applications=max_applications)
+
+    def _run_hirist_engine(self, max_applications: Optional[int] = None) -> int:
+        """Executes Hirist profile sync or job application loop."""
+        from platforms.hirist import HiristRotator
+        return self._run_rotator_engine("hirist", "Hirist", HiristRotator, max_applications=max_applications)
 
     def _run_universal_engine(self) -> None:
         """Executes the universal AI application orchestrator in an isolated asyncio event loop."""

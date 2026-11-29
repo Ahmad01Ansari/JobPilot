@@ -202,7 +202,7 @@ class JobsTable(QTableWidget):
         ("Location", "location", True, QHeaderView.Interactive, 95),
         ("Experience", None, False, QHeaderView.Interactive, 80),
         ("Method", None, False, QHeaderView.Interactive, 115),
-        ("Match", "match", True, QHeaderView.Interactive, 80),
+        ("Match", "match", True, QHeaderView.Interactive, 122),
         ("Status", "status", True, QHeaderView.Fixed, 140),
         ("Discovered", "first_seen_at", True, QHeaderView.Interactive, 105),
     ]

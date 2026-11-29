@@ -172,10 +172,19 @@ def find_chrome_executable(allow_fallback_chromium: bool = True) -> Optional[str
 
 def get_installed_chrome_major_version() -> int | None:
     """Detects installed Google Chrome major version."""
+    no_window = getattr(subprocess, "CREATE_NO_WINDOW", 0) if os.name == "nt" else 0
     chrome_path = find_chrome_executable()
     if chrome_path:
         try:
-            completed = subprocess.run([chrome_path, "--version"], capture_output=True, text=True, timeout=5)
+            completed = subprocess.run(
+                [chrome_path, "--version"],
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                timeout=5,
+                creationflags=no_window,
+            )
             output = (completed.stdout or completed.stderr or "").strip()
             match = re.search(r"(\d+)\.\d+\.\d+\.\d+", output)
             if match:
@@ -190,7 +199,15 @@ def get_installed_chrome_major_version() -> int | None:
             ["reg", "query", r"HKEY_LOCAL_MACHINE\Software\Google\Chrome\BLBeacon", "/v", "version"],
         ):
             try:
-                completed = subprocess.run(reg_cmd, capture_output=True, text=True, timeout=5)
+                completed = subprocess.run(
+                    reg_cmd,
+                    capture_output=True,
+                    text=True,
+                    encoding="utf-8",
+                    errors="replace",
+                    timeout=5,
+                    creationflags=no_window,
+                )
                 output = (completed.stdout or completed.stderr or "").strip()
                 match = re.search(r"(\d+)\.\d+\.\d+\.\d+", output)
                 if match:
@@ -321,7 +338,9 @@ def _should_skip_linkedin_chrome_init() -> bool:
     if "--platform" in sys.argv:
         try:
             idx = sys.argv.index("--platform")
-            if idx + 1 < len(sys.argv) and sys.argv[idx + 1].strip().lower() in ["naukri", "indeed", "foundit", "glassdoor", "universal"]:
+            if idx + 1 < len(sys.argv) and sys.argv[idx + 1].strip().lower() in [
+                "naukri", "indeed", "foundit", "glassdoor", "instahyre", "wellfound", "unstop", "internshala", "hirist", "universal"
+            ]:
                 return True
         except Exception:
             pass

@@ -28,11 +28,13 @@ jobs:
         run: |
           scripts\build_windows.bat
 
-      - name: Upload Windows Distribution Artifact
+      - name: Upload Windows Distribution Artifacts
         uses: actions/upload-artifact@v4
         with:
           name: JobPilot-Windows-x64
-          path: dist/JobPilot-*-windows-x64.zip
+          path: |
+            dist/JobPilot-*-windows-x64.zip
+            dist/JobPilot-Setup-*-windows-x64.exe
           retention-days: 7
 
   build-linux:
@@ -167,6 +169,10 @@ jobs:
         with:
           name: JobPilot-macOS-ZIP
           path: release_assets/
+
+      - name: Generate SHA256 Checksums
+        run: |
+          (cd release_assets && sha256sum * > SHA256SUMS.txt)
 
       - name: List Release Assets
         run: ls -la release_assets/

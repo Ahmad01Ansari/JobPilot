@@ -13,6 +13,7 @@ import hashlib
 from pathlib import Path
 import re
 from typing import Any, Dict, List, Optional, Set, Tuple
+import unicodedata
 
 import pypdf
 
@@ -139,6 +140,7 @@ class ResumeParseResult:
     phone_present: bool
     detected_skills: List[DetectedSkill]
     error_message: Optional[str] = None
+    non_ascii_date_range_count: int = 0
 
     def to_metadata_dict(self, file_hash: str) -> Dict[str, Any]:
         """Converts parse result to privacy-compliant, cacheable dictionary."""
@@ -150,6 +152,7 @@ class ResumeParseResult:
             "file_size_bytes": self.file_size_bytes,
             "text_extractable": self.text_extractable,
             "extracted_text_hash": self.text_hash,
+            "non_ascii_date_range_count": self.non_ascii_date_range_count,
             "contacts": {
                 "email_present": self.email_present,
                 "phone_present": self.phone_present,
@@ -644,6 +647,8 @@ class ResumeParserService:
                 ai_service=ai_service,
             )
 
+        non_ascii_dates = ResumeParserService.find_non_ascii_date_ranges(full_text) if full_text else []
+
         return ResumeParseResult(
             is_valid_pdf=True,
             page_count=page_count,
@@ -654,6 +659,7 @@ class ResumeParserService:
             phone_present=phone_present,
             detected_skills=detected_skills,
             error_message=None,
+            non_ascii_date_range_count=len(non_ascii_dates),
         )
 
     @staticmethod
@@ -749,3 +755,72 @@ class ResumeParserService:
             return "NEEDS_ATTENTION", flags
 
         return "VALID", flags
+
+    _NON_ASCII_DASHES = "\u2010\u2011\u2012\u2013\u2014\u2015\u2212"
+    _YEAR_RE = r"(?<!\d)(?:19|20)\d{2}(?!\d)"
+    _NON_ASCII_DATE_RANGE_RE = re.compile(
+        rf"{_YEAR_RE}[^\S\n]*[{_NON_ASCII_DASHES}]|[{_NON_ASCII_DASHES}][^\S\n]*{_YEAR_RE}"
+    )
+    _TOKEN_BEFORE_RE = re.compile(r"(\S+)[^\S\n]*$")
+    _TOKEN_AFTER_RE = re.compile(r"^[^\S\n]*(\S+)")
+    _BARE_NUMBER_RE = re.compile(r"\d+(?:[.,]\d+)*[kKmM%]?")
+    _BARE_YEAR_RE = re.compile(r"(?:19|20)\d{2}")
+    _TWO_DIGIT_YEAR_RE = re.compile(r"\d{2}")
+    _OUTER_PUNCT = ".,;:!?()[]{}\"'"
+
+    @classmethod
+    def _bare_number(cls, token: str) -> Optional[str]:
+        core = token.strip(cls._OUTER_PUNCT)
+        if not cls._BARE_NUMBER_RE.fullmatch(core):
+            return None
+        groups = re.split(r"[.,]", core.rstrip("kKmM%"))
+        if len(groups) > 1 and any(cls._BARE_YEAR_RE.fullmatch(g) for g in groups):
+            return None
+        return core
+
+    @classmethod
+    def _currency_amount(cls, token: str) -> Optional[str]:
+        core = token.strip(cls._OUTER_PUNCT)
+        if core and unicodedata.category(core[0]) == "Sc":
+            core = core[1:]
+        elif core and unicodedata.category(core[-1]) == "Sc":
+            core = core[:-1]
+        else:
+            return None
+        return core if cls._BARE_NUMBER_RE.fullmatch(core) else None
+
+    @classmethod
+    def _is_quantity_range(cls, line: str, dash_index: int) -> bool:
+        before = cls._TOKEN_BEFORE_RE.search(line[:dash_index])
+        after = cls._TOKEN_AFTER_RE.search(line[dash_index + 1 :])
+        if not before or not after:
+            return False
+        left_money = cls._currency_amount(before.group(1))
+        right_money = cls._currency_amount(after.group(1))
+        left = left_money or cls._bare_number(before.group(1))
+        right = right_money or cls._bare_number(after.group(1))
+        if left_money is not None or right_money is not None:
+            return left is not None and right is not None
+        if left is None or right is None:
+            return False
+        if cls._BARE_YEAR_RE.fullmatch(left) and (
+            cls._BARE_YEAR_RE.fullmatch(right) or cls._TWO_DIGIT_YEAR_RE.fullmatch(right)
+        ):
+            return False
+        return True
+
+    @classmethod
+    def find_non_ascii_date_ranges(cls, text: str) -> List[Tuple[str, str]]:
+        """Return (line, dash) for years joined to non-ASCII dashes that break ATS parsers."""
+        hits: List[Tuple[str, str]] = []
+        for match in cls._NON_ASCII_DATE_RANGE_RE.finditer(text):
+            dash = next(c for c in match.group(0) if c in cls._NON_ASCII_DASHES)
+            line_start = text.rfind("\n", 0, match.start()) + 1
+            line_end = text.find("\n", match.end())
+            line_end = line_end if line_end != -1 else len(text)
+            line = text[line_start:line_end]
+            dash_pos = match.start() + match.group(0).index(dash) - line_start
+            if cls._is_quantity_range(line, dash_pos):
+                continue
+            hits.append((" ".join(line.split()), dash))
+        return hits

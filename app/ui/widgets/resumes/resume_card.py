@@ -320,6 +320,28 @@ class ResumeCard(QFrame):
         btn_prev.clicked.connect(lambda: self.action_preview.emit(self.resume_id))
         footer_layout.addWidget(btn_prev)
 
+        # Delete Button
+        btn_del = QPushButton("Delete")
+        btn_del.setCursor(Qt.PointingHandCursor)
+        btn_del.setFixedHeight(24)
+        btn_del.setStyleSheet(f"""
+            QPushButton {{
+                background-color: transparent;
+                color: {COLORS.get('danger', '#F85149')};
+                border: 1px solid {COLORS['border']};
+                border-radius: 4px;
+                padding: 3px 10px;
+                font-size: 11px;
+                font-weight: 600;
+            }}
+            QPushButton:hover {{
+                border-color: {COLORS.get('danger', '#F85149')};
+                background-color: rgba(248, 81, 73, 0.12);
+            }}
+        """)
+        btn_del.clicked.connect(lambda: self.action_delete.emit(self.resume_id))
+        footer_layout.addWidget(btn_del)
+
         layout.addLayout(footer_layout)
 
     def _apply_style(self):
@@ -366,34 +388,34 @@ class ResumeCard(QFrame):
             }}
         """)
 
-        act_preview = menu.addAction("👁  Preview In-App")
+        act_preview = menu.addAction("Preview In-App")
         act_preview.triggered.connect(lambda: self.action_preview.emit(self.resume_id))
 
-        act_os = menu.addAction("↗  Open with System Viewer")
+        act_os = menu.addAction("Open with System Viewer")
         act_os.triggered.connect(lambda: self.action_open_os.emit(self.resume_id))
 
         menu.addSeparator()
 
         if not self.resume.is_default and not self.resume.is_archived:
-            act_def = menu.addAction("★  Set as Default")
+            act_def = menu.addAction("Set as Default")
             act_def.triggered.connect(lambda: self.action_set_default.emit(self.resume_id))
 
-        act_ver = menu.addAction("🧬  New Version...")
+        act_ver = menu.addAction("New Version...")
         act_ver.triggered.connect(lambda: self.action_new_version.emit(self.resume_id))
 
-        act_edit = menu.addAction("✎  Edit Metadata...")
+        act_edit = menu.addAction("Edit Metadata...")
         act_edit.triggered.connect(lambda: self.action_edit.emit(self.resume_id))
 
         menu.addSeparator()
 
         if self.resume.is_archived:
-            act_unarc = menu.addAction("♻  Restore from Archive")
+            act_unarc = menu.addAction("Restore from Archive")
             act_unarc.triggered.connect(lambda: self.action_unarchive.emit(self.resume_id))
         else:
-            act_arc = menu.addAction("📦  Archive Resume")
+            act_arc = menu.addAction("Archive Resume")
             act_arc.triggered.connect(lambda: self.action_archive.emit(self.resume_id))
 
-        act_del = menu.addAction("🗑  Delete Resume")
+        act_del = menu.addAction("Delete Resume")
         act_del.triggered.connect(lambda: self.action_delete.emit(self.resume_id))
 
         menu.exec_(self.btn_menu.mapToGlobal(self.btn_menu.rect().bottomLeft()))

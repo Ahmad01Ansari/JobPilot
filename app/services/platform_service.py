@@ -8,6 +8,8 @@ import json
 import logging
 import os
 from pathlib import Path
+import shutil
+import sys
 from typing import Any, Dict, List, Optional, Tuple
 
 from sqlalchemy.orm import sessionmaker
@@ -18,6 +20,23 @@ from app.db.session import SessionLocal, get_db_session
 from app.repositories.platform_repository import PlatformRepository
 
 logger = logging.getLogger(__name__)
+
+
+def _get_profile_json_path() -> Path:
+    """Return writable profile.json path (AppPaths in frozen builds, repo config/ in source)."""
+    bundled = Path(__file__).resolve().parent.parent.parent / "config" / "profile.json"
+    if not getattr(sys, "frozen", False):
+        return bundled
+    from app.services.os import AppPaths
+
+    user_cfg = AppPaths.get_user_data_dir() / "config" / "profile.json"
+    if not user_cfg.exists() and bundled.is_file():
+        try:
+            user_cfg.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(bundled, user_cfg)
+        except OSError as exc:
+            logger.debug("Could not seed writable profile.json from bundle: %s", exc)
+    return user_cfg
 
 
 class PlatformService:
@@ -179,6 +198,116 @@ class PlatformService:
                     },
                 },
                 {
+                    "name": "instahyre",
+                    "display_name": "InstaHyre",
+                    "description": "InstaHyre Profile Setup & Opportunities Automation",
+                    "is_enabled": True,
+                    "default_location": "India",
+                    "experience_years": 2,
+                    "max_applications": 50,
+                    "daily_application_goal": 30,
+                    "apply_mode": "EASY_APPLY_ONLY",
+                    "pause_before_submit": False,
+                    "stealth_mode": True,
+                    "safe_mode": True,
+                    "extra_settings": {
+                        "search_terms": ["RPA Developer", "Automation Anywhere Developer", "Automation Engineer", "Python Automation"],
+                        "mode": "apply_jobs",
+                        "max_pages_per_search": 3,
+                        "consecutive_skips_limit": 20,
+                        "bad_words": ["US Citizen Only", "Active Security Clearance"],
+                        "negative_title_words": ["android", "ios", "frontend", "react"],
+                    },
+                },
+                {
+                    "name": "wellfound",
+                    "display_name": "Wellfound",
+                    "description": "Wellfound Startup Profile Sync & Job Applications",
+                    "is_enabled": True,
+                    "default_location": "Remote",
+                    "experience_years": 2,
+                    "max_applications": 50,
+                    "daily_application_goal": 30,
+                    "apply_mode": "EASY_APPLY_ONLY",
+                    "pause_before_submit": False,
+                    "stealth_mode": True,
+                    "safe_mode": True,
+                    "extra_settings": {
+                        "search_terms": ["RPA Developer", "Automation Anywhere Developer", "Automation Engineer", "Python Automation"],
+                        "mode": "apply_jobs",
+                        "max_pages_per_search": 3,
+                        "consecutive_skips_limit": 20,
+                        "bad_words": ["US Citizen Only", "Active Security Clearance"],
+                        "negative_title_words": ["android", "ios", "frontend", "react"],
+                    },
+                },
+                {
+                    "name": "unstop",
+                    "display_name": "Unstop",
+                    "description": "Unstop Candidate Profile Sync & Jobs Automation",
+                    "is_enabled": True,
+                    "default_location": "India",
+                    "experience_years": 2,
+                    "max_applications": 50,
+                    "daily_application_goal": 30,
+                    "apply_mode": "EASY_APPLY_ONLY",
+                    "pause_before_submit": False,
+                    "stealth_mode": True,
+                    "safe_mode": True,
+                    "extra_settings": {
+                        "search_terms": ["RPA Developer", "Automation Anywhere Developer", "Automation Engineer", "Python Automation"],
+                        "mode": "apply_jobs",
+                        "max_pages_per_search": 3,
+                        "consecutive_skips_limit": 20,
+                        "bad_words": ["US Citizen Only", "Active Security Clearance"],
+                        "negative_title_words": ["android", "ios", "frontend", "react"],
+                    },
+                },
+                {
+                    "name": "internshala",
+                    "display_name": "Internshala",
+                    "description": "Internshala Student Profile Sync & Jobs Automation",
+                    "is_enabled": True,
+                    "default_location": "India",
+                    "experience_years": 2,
+                    "max_applications": 50,
+                    "daily_application_goal": 30,
+                    "apply_mode": "EASY_APPLY_ONLY",
+                    "pause_before_submit": False,
+                    "stealth_mode": True,
+                    "safe_mode": True,
+                    "extra_settings": {
+                        "search_terms": ["RPA Developer", "Automation Anywhere Developer", "Automation Engineer", "Python Automation"],
+                        "mode": "apply_jobs",
+                        "max_pages_per_search": 3,
+                        "consecutive_skips_limit": 20,
+                        "bad_words": ["US Citizen Only", "Active Security Clearance"],
+                        "negative_title_words": ["android", "ios", "frontend", "react"],
+                    },
+                },
+                {
+                    "name": "hirist",
+                    "display_name": "Hirist",
+                    "description": "Hirist Profile Setup & Tech Jobs Automation",
+                    "is_enabled": True,
+                    "default_location": "India",
+                    "experience_years": 2,
+                    "max_applications": 50,
+                    "daily_application_goal": 30,
+                    "apply_mode": "EASY_APPLY_ONLY",
+                    "pause_before_submit": False,
+                    "stealth_mode": True,
+                    "safe_mode": True,
+                    "extra_settings": {
+                        "search_terms": ["RPA Developer", "Automation Anywhere Developer", "Automation Engineer", "Python Automation"],
+                        "mode": "apply_jobs",
+                        "max_pages_per_search": 3,
+                        "consecutive_skips_limit": 20,
+                        "bad_words": ["US Citizen Only", "Active Security Clearance"],
+                        "negative_title_words": [],
+                    },
+                },
+                {
                     "name": "email",
                     "display_name": "Email Outreach",
                     "description": "Direct recruiter email outreach, 2-way Gmail sync & automated follow-ups",
@@ -275,7 +404,7 @@ class PlatformService:
                 try:
                     import json
                     from pathlib import Path
-                    profile_path = Path(__file__).resolve().parent.parent.parent / "config" / "profile.json"
+                    profile_path = _get_profile_json_path()
                     if profile_path.exists():
                         with open(profile_path, "r", encoding="utf-8") as f:
                             p_data = json.load(f)
@@ -305,7 +434,7 @@ class PlatformService:
         try:
             import json
             from pathlib import Path
-            profile_path = Path(__file__).resolve().parent.parent.parent / "config" / "profile.json"
+            profile_path = _get_profile_json_path()
             if profile_path.exists():
                 with open(profile_path, "r", encoding="utf-8") as f:
                     p_data = json.load(f)
@@ -436,7 +565,7 @@ class PlatformService:
                 try:
                     import json
                     from pathlib import Path
-                    profile_path = Path(__file__).resolve().parent.parent.parent / "config" / "profile.json"
+                    profile_path = _get_profile_json_path()
                     if profile_path.exists():
                         with open(profile_path, "r", encoding="utf-8") as f:
                             p_data = json.load(f)
@@ -654,7 +783,7 @@ class PlatformService:
             import logging
             from pathlib import Path
 
-            profile_path = Path(__file__).resolve().parent.parent.parent / "config" / "profile.json"
+            profile_path = _get_profile_json_path()
             if not profile_path.exists():
                 return
 
@@ -729,7 +858,7 @@ class PlatformService:
         from pathlib import Path
 
         logger = logging.getLogger(__name__)
-        profile_path = Path(__file__).resolve().parent.parent.parent / "config" / "profile.json"
+        profile_path = _get_profile_json_path()
         if not profile_path.exists():
             return
 
@@ -744,7 +873,7 @@ class PlatformService:
         if not platforms_cfg:
             return
 
-        for plat_key in ["linkedin", "naukri", "indeed", "glassdoor", "foundit"]:
+        for plat_key in ["linkedin", "naukri", "indeed", "glassdoor", "foundit", "instahyre", "wellfound", "unstop", "internshala", "hirist"]:
             plat_cfg = platforms_cfg.get(plat_key, {})
             file_terms = plat_cfg.get("search_terms", [])
             db_cfg = self.get_search_config(plat_key)
@@ -800,4 +929,14 @@ class PlatformService:
                     stop_date_cycle_at_24hr=plat_cfg.get("stop_date_cycle_at_24hr", True),
                     daily_application_goal=plat_cfg.get("daily_application_goal", db_cfg.get("daily_application_goal", 50)),
                 )
+
+    def get_email_template_count(self) -> int:
+        """Return total count of configured email templates via repository."""
+        try:
+            from app.repositories.email_template_repository import EmailTemplateRepository
+            with get_db_session(self._session_factory) as session:
+                return len(EmailTemplateRepository(session).list_all())
+        except Exception as exc:
+            logger.debug("Failed to load email template count: %s", exc)
+            return 4
 

@@ -177,10 +177,16 @@ class _TrendChartCanvas(QWidget):
                 y = top_m + plot_h - (val / max_val) * plot_h
                 pts.append(QPointF(x, y))
 
-            if len(pts) < 2:
+            color = QColor(s.color_hex)
+
+            if len(pts) == 1:
+                painter.setBrush(color)
+                painter.setPen(QPen(QColor(COLORS["surface"]), 2))
+                painter.drawEllipse(pts[0], 4.5, 4.5)
                 continue
 
-            color = QColor(s.color_hex)
+            if len(pts) < 2:
+                continue
 
             # 1. Underfill Area Gradient
             fill_path = QPainterPath()

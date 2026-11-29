@@ -20,6 +20,7 @@ from platforms.foundit.rotator import (
 from platforms.foundit.submitter import FounditSubmitter
 from platforms.foundit.form import FounditForm
 from platforms.foundit.applier import FounditApplier, FounditFlowDetector
+from platforms.foundit.profile_sync import FounditProfileSync
 from platforms.foundit.exceptions import (
     FounditError,
     FounditLoginError,

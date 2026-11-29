@@ -120,7 +120,7 @@ class QnAEntryDialog(QDialog):
         form.addRow("Category", self.cmb_category)
 
         self.cmb_platform = QComboBox()
-        self.cmb_platform.addItems(["Universal", "LinkedIn", "Naukri", "Indeed", "Foundit", "Glassdoor"])
+        self.cmb_platform.addItems(["Universal", "LinkedIn", "Naukri", "Indeed", "Foundit", "Glassdoor", "InstaHyre", "Wellfound", "Unstop"])
         if entry and entry.platform:
             idx = self.cmb_platform.findText(entry.platform.title())
             if idx >= 0:
@@ -200,7 +200,7 @@ class QnATesterDialog(QDialog):
         self.txt_test_question.returnPressed.connect(self._run_test)
 
         self.cmb_platform = QComboBox()
-        self.cmb_platform.addItems(["Universal", "LinkedIn", "Naukri", "Indeed", "Foundit", "Glassdoor"])
+        self.cmb_platform.addItems(["Universal", "LinkedIn", "Naukri", "Indeed", "Foundit", "Glassdoor", "InstaHyre", "Wellfound", "Unstop"])
 
         btn_run = QPushButton("Test Match")
         btn_run.setStyleSheet(f"""
@@ -430,7 +430,7 @@ class QnAView(QWidget):
         filter_layout.addWidget(self.cmb_category_filter)
 
         self.cmb_platform_filter = QComboBox()
-        self.cmb_platform_filter.addItems(["All Platforms", "Universal", "LinkedIn", "Naukri", "Indeed", "Foundit", "Glassdoor"])
+        self.cmb_platform_filter.addItems(["All Platforms", "Universal", "LinkedIn", "Naukri", "Indeed", "Foundit", "Glassdoor", "InstaHyre", "Wellfound", "Unstop"])
         self.cmb_platform_filter.currentIndexChanged.connect(self.refresh)
         filter_layout.addWidget(self.cmb_platform_filter)
 

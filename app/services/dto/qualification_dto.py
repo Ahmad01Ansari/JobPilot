@@ -30,6 +30,9 @@ class CandidateQualificationContext:
     notice_period_days: int = 30
     blacklisted_companies: Tuple[str, ...] = field(default_factory=tuple)
     negative_title_keywords: Tuple[str, ...] = field(default_factory=tuple)
+    requires_visa_sponsorship: bool = False
+    has_security_clearance: bool = False
+    spoken_languages: Tuple[str, ...] = field(default_factory=tuple)
 
 
 @dataclass(frozen=True)

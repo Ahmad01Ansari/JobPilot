@@ -6,6 +6,7 @@ from typing import Optional
 from PySide6.QtCore import Qt, QUrl
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (
+    QApplication,
     QDialog,
     QFrame,
     QHBoxLayout,
@@ -199,7 +200,7 @@ class UpdateDialog(QDialog):
 
         actions_row.addStretch()
 
-        self.btn_cancel = QPushButton("Remind Me Later")
+        self.btn_cancel = QPushButton("Later")
         self.btn_cancel.setCursor(Qt.PointingHandCursor)
         self.btn_cancel.setStyleSheet(f"""
             QPushButton {{
@@ -217,7 +218,7 @@ class UpdateDialog(QDialog):
         self.btn_cancel.clicked.connect(self.reject)
         actions_row.addWidget(self.btn_cancel)
 
-        self.btn_action = QPushButton("Update Now")
+        self.btn_action = QPushButton("Install Now")
         self.btn_action.setCursor(Qt.PointingHandCursor)
         self.btn_action.setStyleSheet(f"""
             QPushButton {{
@@ -256,6 +257,9 @@ class UpdateDialog(QDialog):
             success, msg = self.update_service.apply_update(self.downloaded_path)
             if success:
                 self.accept()
+                app = QApplication.instance()
+                if app:
+                    app.quit()
             else:
                 self.status_lbl.setText(f"Notice: {msg}")
                 self.btn_action.setEnabled(True)
@@ -277,6 +281,7 @@ class UpdateDialog(QDialog):
         self.download_worker = UpdateDownloadWorker(
             service=self.update_service,
             asset=asset,
+            sha256_url=getattr(self.update_info, "sha256_url", None),
             parent=self,
         )
         self.download_worker.download_progress.connect(self._on_progress)
@@ -296,9 +301,17 @@ class UpdateDialog(QDialog):
     def _on_download_complete(self, target_path: Path) -> None:
         self.downloaded_path = target_path
         self.progress_bar.setValue(100)
-        self.status_lbl.setText("Download complete! Ready to apply and restart.")
-        self.btn_action.setEnabled(True)
-        self.btn_action.setText("Restart & Update")
+        self.status_lbl.setText("Installing update and restarting...")
+        success, msg = self.update_service.apply_update(target_path)
+        if success:
+            self.accept()
+            app = QApplication.instance()
+            if app:
+                app.quit()
+        else:
+            self.status_lbl.setText(f"Notice: {msg}")
+            self.btn_action.setEnabled(True)
+            self.btn_action.setText("Install Now")
 
     def _on_download_error(self, err_msg: str) -> None:
         self.status_lbl.setText(f"Download failed: {err_msg}")

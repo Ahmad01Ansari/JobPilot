@@ -710,6 +710,7 @@ class ResumeService:
                 contacts_detected=contacts_detected,
                 role_assigned=role_assigned,
             )
+            flags["ats_dates_ascii"] = meta.get("non_ascii_date_range_count", 0) == 0
 
             return {
                 "health_status": health_status,

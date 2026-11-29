@@ -39,7 +39,7 @@ class BasePlatformApplier(ABC):
         pass
 
 
-SUPPORTED_PLATFORMS = ["linkedin", "indeed", "naukri", "foundit", "universal"]
+SUPPORTED_PLATFORMS = ["linkedin", "indeed", "naukri", "foundit", "glassdoor", "instahyre", "wellfound", "unstop", "internshala", "hirist", "universal"]
 
 def list_supported_platforms():
     """Returns a list of all supported platform identifiers."""

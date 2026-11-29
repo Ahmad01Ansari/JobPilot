@@ -11,6 +11,8 @@ import json
 import logging
 from pathlib import Path
 import re
+import threading
+import time
 from typing import Any, Callable, Deque, Dict, List, Optional, Tuple
 
 from app.db.session import SessionLocal, get_db_session
@@ -73,6 +75,8 @@ class PilotService:
         self._timeline: Deque[PilotMessage] = deque(maxlen=MAX_TIMELINE_MESSAGES)
         self._rule_changes: Dict[str, PilotRuleChange] = {}
         self._active_interventions: Dict[str, PilotIntervention] = {}
+        self._pending_email_outreach: Dict[str, Dict[str, Any]] = {}
+        self._intervention_lock = threading.Lock()
         self._callbacks: List[Callable[[str, Any], None]] = []
         self._run_metrics: Dict[str, int] = {"discovered": 0, "evaluated": 0, "qualified": 0, "applied": 0, "skipped": 0}
         self._active_live_msg: Optional[PilotMessage] = None
@@ -712,26 +716,48 @@ class PilotService:
         return intervention
 
     def resolve_intervention(self, intervention_id: str, answer: str) -> Tuple[bool, str]:
-        intervention = self._active_interventions.get(intervention_id)
-        if not intervention:
-            return False, "Intervention not found."
-        if intervention.status != InterventionStatus.OPEN:
-            return False, "Intervention is no longer open."
+        with self._intervention_lock:
+            intervention = self._active_interventions.get(intervention_id)
+            owner_msg: Optional[PilotMessage] = None
+            if not intervention:
+                for m in reversed(self._timeline):
+                    if m.intervention and m.intervention.id == intervention_id:
+                        intervention = m.intervention
+                        owner_msg = m
+                        break
+            else:
+                for m in reversed(self._timeline):
+                    if m.intervention and m.intervention.id == intervention_id:
+                        owner_msg = m
+                        break
 
-        clean_answer = answer.strip()
-        intervention.answer = clean_answer
-        intervention.status = InterventionStatus.ANSWERED
-        intervention.answered_at = datetime.utcnow()
+            if not intervention:
+                return False, "Intervention not found."
+            if intervention.status != InterventionStatus.OPEN:
+                return False, "Intervention is no longer open."
 
-        # Unlock the live automation worker and forward input to bridge & UI dialogs
-        mgr = self.automation_manager
+            clean_answer = answer.strip()
+            intervention.answer = clean_answer
+            intervention.status = InterventionStatus.ANSWERED
+            intervention.answered_at = datetime.utcnow()
+
+        if owner_msg is not None:
+            self._persist_message(owner_msg)
+
+        is_email_outreach = (
+            getattr(intervention, "platform", None) == "email"
+            or intervention_id in getattr(self, "_pending_email_outreach", {})
+        )
+
+        # Unlock the live automation worker and forward input ONLY for browser automation interventions
+        mgr = None if is_email_outreach else self.automation_manager
         if mgr:
             try:
                 if hasattr(mgr, "provide_intervention_input"):
                     try:
                         mgr.provide_intervention_input(clean_answer, intervention_id=intervention.id)
-                    except Exception:
-                        pass
+                    except Exception as exc:
+                        logger.debug("provide_intervention_input failed: %s", exc)
                 if intervention.kind == InterventionKind.CAPTCHA:
                     if hasattr(mgr, "mark_captcha_resolved"):
                         mgr.mark_captcha_resolved()
@@ -750,6 +776,14 @@ class PilotService:
         self.add_pilot_message(f"Answer received for: '{intervention.prompt}'. Resuming task...")
         self._notify("intervention_resolved", intervention)
 
+        if is_email_outreach:
+            if intervention_id not in self._pending_email_outreach and owner_msg and isinstance(owner_msg.payload, dict):
+                persisted_draft = owner_msg.payload.get("pending_email_outreach")
+                if isinstance(persisted_draft, dict):
+                    self._pending_email_outreach[intervention_id] = dict(persisted_draft)
+            self._resolve_pending_email_outreach(intervention_id, clean_answer)
+            return True, "Resolved successfully."
+
         if "follow-up" in intervention.prompt.lower() or "cadence" in intervention.prompt.lower():
             if "send" in clean_answer.lower():
                 self._handle_execute_followup({}, "User approved follow-up via intervention")
@@ -763,9 +797,21 @@ class PilotService:
     # -------------------------------------------------------------------------
     # Execution & Command Dispatching
     # -------------------------------------------------------------------------
-    def process_user_prompt(self, text: str) -> PilotMessage:
-        if not self._timeline or self._timeline[-1].body != text.strip() or self._timeline[-1].author != PilotAuthor.USER:
+    def process_user_prompt(
+        self,
+        text: str,
+        image_paths: Optional[List[str]] = None,
+        live_msg_id: Optional[str] = None,
+    ) -> PilotMessage:
+        recent_user = any(
+            m.author == PilotAuthor.USER and m.body.startswith(text.strip())
+            for m in list(self._timeline)[-3:]
+        )
+        if not recent_user:
             self.add_user_message(text)
+
+        if image_paths:
+            return self._handle_screenshot_email_outreach(text, list(image_paths), live_msg_id=live_msg_id)
 
         # Dynamic Human-in-the-Loop Intent & Input Pipeline
         # Check if the user text is a high-priority system command (start, stop, pause, resume, etc.)
@@ -966,6 +1012,37 @@ class PilotService:
         platform = params.get("platform", "linkedin").lower()
         target_url = params.get("url")
         headless = params.get("headless", None)
+        linkedin_mode = params.get("linkedin_mode")
+        naukri_mode = params.get("naukri_mode")
+        foundit_mode = params.get("foundit_mode")
+        indeed_mode = params.get("indeed_mode")
+        glassdoor_mode = params.get("glassdoor_mode")
+        instahyre_mode = params.get("instahyre_mode")
+        wellfound_mode = params.get("wellfound_mode")
+        unstop_mode = params.get("unstop_mode")
+        internshala_mode = params.get("internshala_mode")
+        hirist_mode = params.get("hirist_mode")
+        candidate_context = None
+        if linkedin_mode:
+            candidate_context = {"linkedin_mode": linkedin_mode}
+        elif naukri_mode:
+            candidate_context = {"naukri_mode": naukri_mode}
+        elif foundit_mode:
+            candidate_context = {"foundit_mode": foundit_mode}
+        elif indeed_mode:
+            candidate_context = {"indeed_mode": indeed_mode}
+        elif glassdoor_mode:
+            candidate_context = {"glassdoor_mode": glassdoor_mode}
+        elif instahyre_mode:
+            candidate_context = {"instahyre_mode": instahyre_mode}
+        elif wellfound_mode:
+            candidate_context = {"wellfound_mode": wellfound_mode}
+        elif unstop_mode:
+            candidate_context = {"unstop_mode": unstop_mode}
+        elif internshala_mode:
+            candidate_context = {"internshala_mode": internshala_mode}
+        elif hirist_mode:
+            candidate_context = {"hirist_mode": hirist_mode}
 
         mgr = self.automation_manager
         if not mgr:
@@ -989,7 +1066,28 @@ class PilotService:
                 effective_headless = False
 
         mode_name = "Headless Background" if effective_headless else "Foreground"
-        platform_display = f"All Platforms ({mode_name} Batch)" if platform == "all" else f"{platform.capitalize()} automation engine"
+        if platform == "linkedin" and linkedin_mode == "setup_profile":
+            platform_display = "LinkedIn Profile Setup & Sync"
+        elif platform == "naukri" and naukri_mode == "setup_profile":
+            platform_display = "Naukri Profile Setup & Sync"
+        elif platform == "foundit" and foundit_mode == "setup_profile":
+            platform_display = "Foundit Profile Setup & Sync"
+        elif platform == "indeed" and indeed_mode == "setup_profile":
+            platform_display = "Indeed Profile Setup & Sync"
+        elif platform == "glassdoor" and glassdoor_mode == "setup_profile":
+            platform_display = "Glassdoor Profile Setup & Sync"
+        elif platform == "instahyre" and instahyre_mode == "setup_profile":
+            platform_display = "InstaHyre Profile Setup & Sync"
+        elif platform == "wellfound" and wellfound_mode == "setup_profile":
+            platform_display = "Wellfound Profile Setup & Sync"
+        elif platform == "unstop" and unstop_mode == "setup_profile":
+            platform_display = "Unstop Profile Setup & Sync"
+        elif platform == "internshala" and internshala_mode == "setup_profile":
+            platform_display = "Internshala Profile Setup & Sync"
+        elif platform == "hirist" and hirist_mode == "setup_profile":
+            platform_display = "Hirist Profile Setup & Sync"
+        else:
+            platform_display = f"All Platforms ({mode_name} Batch)" if platform == "all" else f"{platform.capitalize()} automation engine"
         msg = self.add_pilot_message(
             f"Launching **{platform_display}**...\n"
             f"Watch real-time actions, screening questionnaires, and submission milestones below.",
@@ -1010,6 +1108,7 @@ class PilotService:
             platform=platform,
             target_url=target_url,
             headless=headless,
+            candidate_context=candidate_context,
         )
 
         if not success:
@@ -1170,6 +1269,11 @@ class PilotService:
                 ("foundit", False, False, None),
                 ("email", True, False, None),
                 ("glassdoor", False, False, None),
+                ("instahyre", False, False, None),
+                ("wellfound", False, False, None),
+                ("unstop", False, False, None),
+                ("internshala", False, False, None),
+                ("hirist", False, False, None),
                 ("universal", True, True, "Ready"),
             ]
 
@@ -3458,6 +3562,268 @@ class PilotService:
         self.complete_all_steps(msg.id)
         return msg
 
+    @staticmethod
+    def _build_regards_signature(
+        cand_name: str,
+        cand_phone: Optional[str] = None,
+        cand_email: Optional[str] = None,
+        cand_linkedin: Optional[str] = None,
+        cand_github: Optional[str] = None,
+    ) -> str:
+        """Build mandatory Regards signature block (Name, Phone, Email + LinkedIn & GitHub)."""
+        lines = ["Best regards,", cand_name or "Candidate"]
+        lines.append(f"Phone: {cand_phone or 'N/A'}")
+        lines.append(f"Email: {cand_email or 'N/A'}")
+        if cand_linkedin:
+            lines.append(f"LinkedIn: {cand_linkedin}")
+        if cand_github:
+            lines.append(f"GitHub: {cand_github}")
+        return "\n".join(lines)
+
+    def _load_candidate_outreach_context(self) -> Dict[str, Any]:
+        """Load candidate name, phone, email, LinkedIn, GitHub, skills, summary, and default resume."""
+        user_id = self._get_active_user_id()
+        ctx: Dict[str, Any] = {
+            "name": "Candidate",
+            "phone": None,
+            "email": None,
+            "linkedin": None,
+            "github": None,
+            "years_of_experience": None,
+            "current_title": None,
+            "skills": [],
+            "summary": None,
+            "resume_id": None,
+            "display_resume_name": "Resume.pdf",
+        }
+        with get_db_session(self._session_factory) as session:
+            try:
+                from app.db.models import User, Profile, ProfessionalProfile, Resume
+                u = session.get(User, user_id)
+                if u:
+                    ctx["name"] = u.name or ctx["name"]
+                    ctx["phone"] = u.phone or ctx["phone"]
+                    ctx["email"] = getattr(u, "email", None) or ctx["email"]
+                p = session.query(Profile).filter(Profile.user_id == user_id).first()
+                if p:
+                    p_name = getattr(p, "full_name", None) or (
+                        f"{getattr(p, 'first_name', '') or ''} {getattr(p, 'last_name', '') or ''}".strip()
+                    )
+                    if p_name and ctx["name"] == "Candidate":
+                        ctx["name"] = p_name
+                    ctx["phone"] = getattr(p, "phone_number", None) or getattr(p, "phone", None) or ctx["phone"]
+                    ctx["email"] = getattr(p, "email", None) or ctx["email"]
+                    ctx["summary"] = getattr(p, "bio", None) or ctx["summary"]
+                pp = session.query(ProfessionalProfile).filter(ProfessionalProfile.user_id == user_id).first()
+                if pp:
+                    ctx["linkedin"] = pp.linkedin_url or ctx["linkedin"]
+                    ctx["github"] = getattr(pp, "github_url", None) or ctx["github"]
+                    ctx["current_title"] = pp.current_title or ctx["current_title"]
+                    ctx["years_of_experience"] = getattr(pp, "years_of_experience", None) or getattr(pp, "years_experience", None)
+                    if pp.skills:
+                        ctx["skills"] = pp.skills if isinstance(pp.skills, list) else [s.strip() for s in str(pp.skills).split(",") if s.strip()]
+                resume = session.query(Resume).filter(Resume.user_id == user_id, Resume.is_default == True).first()
+                if not resume:
+                    resume = session.query(Resume).filter(Resume.user_id == user_id).order_by(Resume.id.desc()).first()
+                if not resume:
+                    resume = session.query(Resume).filter(Resume.is_default == True).first()
+                if resume:
+                    ctx["resume_id"] = resume.id
+                    raw_rname = resume.name or (Path(resume.file_path).name if resume.file_path else "Resume.pdf")
+                    ctx["display_resume_name"] = raw_rname if raw_rname.lower().endswith(".pdf") else f"{raw_rname}.pdf"
+            except Exception as e:
+                logger.error("Error loading candidate outreach context: %s", e)
+        return ctx
+
+    def _handle_screenshot_email_outreach(
+        self,
+        text: str,
+        image_paths: List[str],
+        live_msg_id: Optional[str] = None,
+    ) -> PilotMessage:
+        """Extract JD & recipient email from base64 screenshots, draft email with Regards, and stage Preview & Approve."""
+        msg = None
+        if live_msg_id:
+            for m in reversed(self._timeline):
+                if m.id == live_msg_id:
+                    msg = m
+                    break
+        if msg is None:
+            msg = self._active_live_msg
+        if (not msg) and self._timeline:
+            tail = self._timeline[-1]
+            if tail.author == PilotAuthor.PILOT and not (tail.body or "").strip():
+                msg = tail
+        if msg and msg.action_type == PilotActionType.CHAT:
+            msg.action_type = PilotActionType.SEND_EMAIL_APPLICATION
+            msg.body = f"Analyzing {len(image_paths)} screenshot(s) via multimodal vision..."
+        elif not msg:
+            msg = self.add_pilot_message(
+                f"Analyzing {len(image_paths)} screenshot(s) via multimodal vision...",
+                action_type=PilotActionType.SEND_EMAIL_APPLICATION,
+            )
+        self.emit_step(msg.id, "Agent Vision: Encoding screenshot(s) to base64 and extracting JD & email", status="running")
+
+        ctx = self._load_candidate_outreach_context()
+        ai_creds: Dict[str, Any] = {}
+        fb_keys: Dict[str, str] = {}
+        try:
+            from app.services.secrets_service import SecretsService
+
+            sec_svc = SecretsService()
+            ai_creds = sec_svc.get_ai_credentials() or {}
+            for p_name in ("gemini", "groq", "openai"):
+                val = (sec_svc.get_ai_secret(p_name) or "").strip()
+                if val:
+                    fb_keys[p_name] = val
+        except Exception as exc:
+            logger.debug("Could not load AI credentials from SecretsService: %s", exc)
+
+        try:
+            from modules.ai.vision_outreach import extract_and_draft_from_images, extract_email_from_text
+
+            extracted = extract_and_draft_from_images(
+                image_paths,
+                user_prompt=text,
+                candidate_profile=ctx,
+                ai_credentials=ai_creds or None,
+                fallback_keys=fb_keys or None,
+            )
+        except Exception as exc:
+            self.emit_step(msg.id, f"Vision extraction failed: {exc}", status="failed")
+            msg.body = (
+                f"Could not extract JD from the attached screenshot(s): `{exc}`.\n\n"
+                f"Make sure a vision-capable model is configured in Settings (Gemini, OpenAI/Groq, or Ollama vision)."
+            )
+            self.complete_all_steps(msg.id)
+            self._persist_message(msg)
+            return msg
+
+        rec_email = extracted.get("recipient_email") or extract_email_from_text(text)
+        role = extracted.get("job_title") or ctx.get("current_title") or "Software Engineer"
+        company = extracted.get("company") or "Direct Inquiry"
+        subject = extracted.get("email_subject") or f"Application for {role} - {ctx['name']}"
+        regards_sig = self._build_regards_signature(
+            cand_name=ctx["name"],
+            cand_phone=ctx["phone"],
+            cand_email=ctx["email"],
+            cand_linkedin=ctx["linkedin"],
+            cand_github=ctx["github"],
+        )
+        raw_body = (extracted.get("email_body") or "").strip()
+        raw_body = re.sub(
+            r"\n+(?:best\s+regards|warm\s+regards|kind\s+regards|regards|sincerely|thanks(?:\s+and\s+regards)?|thank\s+you)[,!]?\s*(?:\n.*){0,6}$",
+            "",
+            raw_body,
+            flags=re.IGNORECASE,
+        ).strip()
+        body_text = f"{raw_body}\n\n{regards_sig}".strip()
+
+        self.emit_step(msg.id, "Agent Synthesis: Drafted tailored email with mandatory Regards signature", status="done")
+
+        inv_id = f"email_preview_{int(time.time() * 1000)}"
+        staged_payload = {
+            "recipient_email": rec_email,
+            "role": role,
+            "company": company,
+            "subject": subject,
+            "body_text": body_text,
+            "resume_id": ctx["resume_id"],
+            "display_resume_name": ctx["display_resume_name"],
+        }
+        self._pending_email_outreach[inv_id] = staged_payload
+        msg.payload = dict(msg.payload or {})
+        msg.payload["pending_email_outreach"] = staged_payload
+
+        jd_summary = extracted.get("jd_summary") or "Extracted from attached screenshot(s)."
+        msg.body = (
+            f"### Email Application Preview (Awaiting Approval)\n\n"
+            f"• **Recipient:** `{rec_email or 'Not found in screenshot — enter email below'}`\n"
+            f"• **Role:** **{role}**\n"
+            f"• **Company:** {company}\n"
+            f"• **JD Summary:** {jd_summary}\n"
+            f"• **Subject:** `{subject}`\n"
+            f"• **Attachment:** `{ctx['display_resume_name']}`\n\n"
+            f"**Email Body:**\n\n{body_text}"
+        )
+        self.complete_all_steps(msg.id)
+
+        options = ["Approve & Send", "Cancel"] if rec_email else ["Cancel"]
+        prompt_lbl = (
+            f"Approve sending application email to {rec_email} for {role}?"
+            if rec_email
+            else f"No recipient email found in screenshot for {role}. Reply with the recipient email address to send (or Cancel):"
+        )
+        inv = PilotIntervention(
+            id=inv_id,
+            kind=InterventionKind.APPROVAL if rec_email else InterventionKind.QUESTION,
+            prompt=prompt_lbl,
+            platform="email",
+            options=options,
+            status=InterventionStatus.OPEN,
+        )
+        self._active_interventions[inv_id] = inv
+        msg.action_type = PilotActionType.SEND_EMAIL_APPLICATION
+        msg.intervention = inv
+        self._persist_message(msg)
+        self._notify("message_updated", msg)
+        return msg
+
+    def _resolve_pending_email_outreach(self, intervention_id: str, answer: str) -> None:
+        """Dispatch or cancel a staged screenshot-to-email outreach after user approval."""
+        staged = self._pending_email_outreach.pop(intervention_id, None)
+        if not staged:
+            self.add_pilot_message("Staged email draft is no longer available (session expired). Please re-attach the screenshot.")
+            return
+        if "cancel" in (answer or "").lower() or "skip" in (answer or "").lower():
+            self.add_pilot_message("Email application cancelled. No email was sent.")
+            return
+
+        from modules.ai.vision_outreach import extract_email_from_text
+
+        provided_email = extract_email_from_text(answer)
+        rec_email = provided_email or staged.get("recipient_email", "")
+        if not rec_email:
+            self.add_pilot_message("No valid recipient email address provided; email was not sent.")
+            return
+
+        account_id = "default"
+        try:
+            from app.services.secrets_service import SecretsService
+            creds = SecretsService().get_email_credentials("default")
+            if creds and creds.get("account_id"):
+                account_id = str(creds["account_id"])
+        except Exception as exc:
+            logger.debug("Could not resolve email account_id, using default: %s", exc)
+
+        from app.services.outreach_service import OutreachService
+        from app.services.dto.outreach_dto import OutreachCreateDTO
+
+        dto = OutreachCreateDTO(
+            account_id=account_id,
+            contact_email=rec_email,
+            contact_name="Hiring Team",
+            manual_job_title=staged["role"],
+            manual_company_name=staged["company"],
+            resume_id=staged["resume_id"],
+            subject=staged["subject"],
+            body_text=staged["body_text"],
+            override_duplicate=False,
+        )
+        send_res = OutreachService(session_factory=self._session_factory).send_outreach(dto)
+        if send_res.get("success"):
+            self._notify("data_updated", "outreach")
+            self.add_pilot_message(
+                f"### Email Application Dispatched Successfully\n\n"
+                f"• **Recipient:** `{rec_email}`\n"
+                f"• **Role:** **{staged['role']}** ({staged['company']})\n"
+                f"• **Subject:** `{staged['subject']}`\n"
+                f"• **Attachment:** `{staged['display_resume_name']}`"
+            )
+        else:
+            err = send_res.get("error") or send_res.get("message") or "Unknown dispatch failure"
+            self.add_pilot_message(f"Email dispatch failed for `{rec_email}`: {err}")
+
     def _handle_send_email_application(self, params: Dict[str, Any], summary: str) -> PilotMessage:
         """Composes, attaches candidate resume, stages, and dispatches an email application via OutreachService."""
         rec_email = params.get("recipient_email", "").strip()
@@ -3475,7 +3841,9 @@ class PilotService:
         user_id = self._get_active_user_id()
         cand_name = "Candidate"
         cand_phone = None
+        cand_email = None
         cand_linkedin = None
+        cand_github = None
         cand_exp = None
         cand_skills = []
         cand_summary = None
@@ -3492,12 +3860,16 @@ class PilotService:
                         cand_name = u.name
                     if u.phone:
                         cand_phone = u.phone
+                    if getattr(u, "email", None):
+                        cand_email = u.email
                 p = session.query(Profile).filter(Profile.user_id == user_id).first()
                 if p:
                     if p.full_name and cand_name == "Candidate":
                         cand_name = p.full_name
                     if p.phone and not cand_phone:
                         cand_phone = p.phone
+                    if getattr(p, "email", None) and not cand_email:
+                        cand_email = p.email
                     if p.bio:
                         cand_summary = p.bio
 
@@ -3505,6 +3877,8 @@ class PilotService:
                 if pp:
                     if pp.linkedin_url:
                         cand_linkedin = pp.linkedin_url
+                    if getattr(pp, "github_url", None):
+                        cand_github = pp.github_url
                     if pp.current_title and not params.get("role"):
                         role = pp.current_title
                     cand_exp = getattr(pp, "years_of_experience", None) or getattr(pp, "years_experience", None)
@@ -3542,12 +3916,13 @@ class PilotService:
         elif cand_summary:
             skills_highlights = f"Professional Summary:\n{cand_summary}\n\n"
 
-        contact_lines = []
-        if cand_phone:
-            contact_lines.append(f"Phone: {cand_phone}")
-        if cand_linkedin:
-            contact_lines.append(f"LinkedIn: {cand_linkedin}")
-        contact_block = ("\n" + "\n".join(contact_lines)) if contact_lines else ""
+        regards_sig = self._build_regards_signature(
+            cand_name=cand_name,
+            cand_phone=cand_phone,
+            cand_email=cand_email,
+            cand_linkedin=cand_linkedin,
+            cand_github=cand_github,
+        )
 
         body_text = (
             f"Dear Hiring Team,\n\n"
@@ -3556,9 +3931,7 @@ class PilotService:
             f"{skills_highlights}"
             f"I have attached my resume ({display_resume_name}) for your review. I would welcome the opportunity to discuss how my experience can contribute to your team.\n\n"
             f"Thank you for your time and consideration.\n\n"
-            f"Best regards,\n"
-            f"{cand_name}"
-            f"{contact_block}"
+            f"{regards_sig}"
         )
 
         self.emit_step(msg.id, "Agent Execution: Staging outreach transaction and dispatching via Outbox Engine", status="running")
@@ -3820,8 +4193,8 @@ class PilotService:
         m_how_apply = re.search(r"how\s+(?:to|do\s+i|can\s+i)\s+apply(?:\s+to\s+jobs?)?(?:\s+on|\s+in|\s+via|\s+through)?\s*([a-zA-Z\s]+)?", lower)
         if m_how_apply:
             target_plat = (m_how_apply.group(1) or "").strip().lower()
-            plat_name = target_plat.capitalize() if target_plat in ["linkedin", "naukri", "indeed", "foundit", "glassdoor"] else "LinkedIn, Naukri, & Indeed"
-            plat_cmd = f"'run {target_plat}'" if target_plat in ["linkedin", "naukri", "indeed", "foundit", "glassdoor"] else "'run linkedin' or 'run indeed'"
+            plat_name = target_plat.capitalize() if target_plat in ["linkedin", "naukri", "indeed", "foundit", "glassdoor", "instahyre", "wellfound", "unstop", "internshala", "hirist"] else "LinkedIn, Naukri, & Indeed"
+            plat_cmd = f"'run {target_plat}'" if target_plat in ["linkedin", "naukri", "indeed", "foundit", "glassdoor", "instahyre", "wellfound", "unstop", "internshala", "hirist"] else "'run linkedin' or 'run indeed'"
             msg.body = (
                 f"### Applying on {plat_name} via JobPilot\n\n"
                 f"In JobPilot, applications on {plat_name} are automated through three methods:\n"

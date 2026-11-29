@@ -22,7 +22,7 @@ logger = logging.getLogger("JobPilot.IntentRouter")
 
 URL_REGEX = re.compile(r"https?://[^\s<>\"']+", re.IGNORECASE)
 
-PLATFORMS = ["all", "linkedin", "indeed", "naukri", "foundit", "glassdoor", "universal"]
+PLATFORMS = ["all", "linkedin", "indeed", "naukri", "foundit", "glassdoor", "instahyre", "wellfound", "unstop", "internshala", "hirist", "universal"]
 
 STATUS_KEYWORD_MAP = {
     "under review": "UNDER_REVIEW",
@@ -499,7 +499,7 @@ class IntentRouter:
             return PilotActionType.UPDATE_PROFILE, {"field": "years_of_experience", "value": exp_val}, f"Update candidate experience: {exp_val} years"
 
         # 1c. Delete Application / Record Intent
-        known_platforms = ["linkedin", "naukri", "indeed", "glassdoor", "foundit", "email"]
+        known_platforms = ["linkedin", "naukri", "indeed", "glassdoor", "foundit", "instahyre", "wellfound", "unstop", "internshala", "hirist", "email"]
         detected_plat = None
         for p_name in known_platforms:
             if p_name in lower:
@@ -602,6 +602,17 @@ class IntentRouter:
 
         # 3. Start Automation Commands
         # Matches: "run linkedin", "run the linkedin automation", "start indeed bot", "launch naukri", "run automation"
+        # 3b. Dedicated InstaHyre / Wellfound / Unstop Profile Setup intent
+        for _prof_plat in ("instahyre", "wellfound", "unstop", "internshala", "hirist"):
+            if _prof_plat in lower and "profile" in lower and any(
+                w in lower for w in ("setup", "set up", "sync", "update", "configure", "run")
+            ):
+                return (
+                    PilotActionType.START_AUTOMATION,
+                    {"platform": _prof_plat, f"{_prof_plat}_mode": "setup_profile"},
+                    f"Starting {_prof_plat.capitalize()} Profile Setup & Sync.",
+                )
+
         start_verbs = ["run", "start", "launch", "execute", "trigger", "begin", "fire up"]
         has_start_verb = any(re.search(rf"\b{re.escape(v)}\b", lower) for v in start_verbs)
 

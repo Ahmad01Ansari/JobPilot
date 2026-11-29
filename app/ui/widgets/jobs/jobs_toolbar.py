@@ -79,6 +79,9 @@ class JobsToolbar(QWidget):
             "Indeed",
             "Foundit",
             "Glassdoor",
+            "InstaHyre",
+            "Wellfound",
+            "Unstop",
             "Manual",
             "Referral",
         ])

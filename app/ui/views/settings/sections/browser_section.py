@@ -167,6 +167,11 @@ class BrowserSection(QWidget):
             ("indeed", "Indeed Session Profile"),
             ("foundit", "Foundit Session Profile"),
             ("glassdoor", "Glassdoor Session Profile"),
+            ("instahyre", "InstaHyre Session Profile"),
+            ("wellfound", "Wellfound Session Profile"),
+            ("unstop", "Unstop Session Profile"),
+            ("internshala", "Internshala Session Profile"),
+            ("hirist", "Hirist Session Profile"),
             ("universal", "Universal ATS Session Profile"),
         ]
 
@@ -188,10 +193,13 @@ class BrowserSection(QWidget):
             r_layout.setSpacing(10)
 
             lbl_name = QLabel(f"<b>{plat_name}</b>")
+            lbl_name.setFixedWidth(230)
             lbl_name.setStyleSheet(f"font-size: 12px; color: {COLORS.get('text', '#F0F6FC')};")
             r_layout.addWidget(lbl_name)
 
             lbl_status = QLabel("○ Checking...")
+            lbl_status.setMinimumWidth(96)
+            lbl_status.setAlignment(Qt.AlignCenter)
             lbl_status.setStyleSheet(f"font-size: 11px; color: {COLORS.get('text_muted', '#8B949E')};")
             self._profile_labels[plat_key] = lbl_status
             r_layout.addWidget(lbl_status)

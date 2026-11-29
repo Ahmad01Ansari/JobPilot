@@ -25,6 +25,16 @@ CATEGORIZED_ACTIONS = [
     ("Run Naukri", "start naukri bot", "primary"),
     ("Run Foundit", "run foundit", "primary"),
     ("Run Glassdoor", "run glassdoor", "primary"),
+    ("Run InstaHyre", "run instahyre", "primary"),
+    ("Setup InstaHyre Profile", "setup instahyre profile", "secondary"),
+    ("Run Wellfound", "run wellfound", "primary"),
+    ("Setup Wellfound Profile", "setup wellfound profile", "secondary"),
+    ("Run Unstop", "run unstop", "primary"),
+    ("Setup Unstop Profile", "setup unstop profile", "secondary"),
+    ("Run Internshala", "run internshala", "primary"),
+    ("Setup Internshala Profile", "setup internshala profile", "secondary"),
+    ("Run Hirist", "run hirist", "primary"),
+    ("Setup Hirist Profile", "setup hirist profile", "secondary"),
     ("Run Universal ATS", "run universal ats", "primary"),
 
     # Bot Controls

@@ -3,6 +3,11 @@
 import re
 from typing import Optional
 from app.services.sanitizer_service import LogSanitizer
+from app.services.ai.echo_trap_guard import EchoTrapGuard
+from app.services.security.posting_guard import (
+    PostingIntegrityGuard,
+    PostingIntegrityResult,
+)
 
 
 class PromptSecurityGuard:
@@ -16,12 +21,25 @@ class PromptSecurityGuard:
     )
 
     @classmethod
-    def encapsulate_untrusted_content(cls, content: str, tag: str = "untrusted_content") -> str:
+    def inspect_untrusted_content(cls, content: str, mode: str = "auto") -> PostingIntegrityResult:
+        """Sanitize and scan external content for hidden HTML or invisible payloads."""
+        return PostingIntegrityGuard.sanitize_and_scan(str(content or ""), mode=mode)
+
+    @classmethod
+    def encapsulate_untrusted_content(
+        cls,
+        content: str,
+        tag: str = "untrusted_content",
+        sanitize_posting: bool = True,
+    ) -> str:
         """Encapsulates untrusted external text in boundary tags with breakout protection."""
         if not content:
             return f"<{tag} is_external_data=\"true\">\n</{tag}>"
 
         text_str = str(content)
+        if sanitize_posting:
+            text_str = PostingIntegrityGuard.sanitize_and_scan(text_str, mode="auto").cleaned_text
+
         # Redact any accidental credential patterns first
         text_str = LogSanitizer.sanitize_text(text_str)
 
@@ -36,7 +54,13 @@ class PromptSecurityGuard:
         return f"<{tag} is_external_data=\"true\">\n{safe_body}\n</{tag}>"
 
     @classmethod
-    def wrap_system_prompt(cls, base_system_prompt: Optional[str] = None) -> str:
-        """Appends the untrusted content boundary directive to the system prompt."""
+    def wrap_system_prompt(
+        cls,
+        base_system_prompt: Optional[str] = None,
+        enforce_grounding: bool = False,
+    ) -> str:
+        """Appends the untrusted content boundary directive (and optional grounding rules) to the system prompt."""
         base = (base_system_prompt or "You are an expert AI assistant for JobPilot.").strip()
+        if enforce_grounding:
+            return f"{base}\n\n{cls.BOUNDARY_INSTRUCTION}\n\n{EchoTrapGuard.GROUNDING_AND_ECHO_DIRECTIVE}"
         return f"{base}\n\n{cls.BOUNDARY_INSTRUCTION}"

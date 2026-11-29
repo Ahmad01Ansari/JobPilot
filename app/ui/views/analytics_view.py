@@ -45,7 +45,7 @@ class AnalyticsView(QWidget):
     ):
         super().__init__(parent)
         self.service = service or AnalyticsService()
-        self.current_filter = AnalyticsFilter(date_preset="30D")
+        self.current_filter = AnalyticsFilter(date_preset="ALL")
         self._setup_ui()
         self.refresh()
 

@@ -172,7 +172,8 @@ class AutomationHeader(QWidget):
         self.pill_indeed = QLabel("Indeed Ready")
         self.pill_foundit = QLabel("Foundit Ready")
         self.pill_glassdoor = QLabel("Glassdoor Ready")
-        for p in (self.pill_linkedin, self.pill_naukri, self.pill_indeed, self.pill_foundit, self.pill_glassdoor):
+        self.pill_instahyre = QLabel("InstaHyre Ready")
+        for p in (self.pill_linkedin, self.pill_naukri, self.pill_indeed, self.pill_foundit, self.pill_glassdoor, self.pill_instahyre):
             p.setVisible(False)
 
         self._refresh_styles()
@@ -215,6 +216,7 @@ class AutomationHeader(QWidget):
         indeed_ready: bool = True,
         foundit_ready: bool = True,
         glassdoor_ready: bool = True,
+        instahyre_ready: bool = True,
     ) -> None:
         """Backward-compatibility stub for callers updating header directly."""
         pass

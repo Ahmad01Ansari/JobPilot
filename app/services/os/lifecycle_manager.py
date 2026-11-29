@@ -48,7 +48,19 @@ class ApplicationLifecycleManager:
         # 3. Clean up lingering Chrome locks or orphaned browser instances
         try:
             from modules.browser_lock import kill_profile_processes, get_profile_dir
-            for plat in ["linkedin", "naukri", "indeed", "glassdoor", "foundit"]:
+            for plat in [
+                "linkedin",
+                "naukri",
+                "indeed",
+                "glassdoor",
+                "foundit",
+                "instahyre",
+                "wellfound",
+                "unstop",
+                "internshala",
+                "hirist",
+                "universal",
+            ]:
                 try:
                     pdir = get_profile_dir(plat)
                     kill_profile_processes(pdir)

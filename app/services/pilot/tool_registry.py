@@ -508,9 +508,64 @@ class PilotToolRegistry:
                 },
             },
             fast_patterns=[
-                r"^run\s+(?P<platform>all|linkedin|naukri|indeed|foundit|glassdoor|universal)(?:\s+bot|\s+automation)?",
-                r"^start\s+(?P<platform>all|linkedin|naukri|indeed|foundit|glassdoor|universal)(?:\s+bot|\s+automation)?",
-                r"^launch\s+(?P<platform>all|linkedin|naukri|indeed|foundit|glassdoor|universal)",
+                r"^run\s+(?P<platform>all|linkedin|naukri|indeed|foundit|glassdoor|instahyre|wellfound|unstop|internshala|hirist|universal)(?:\s+bot|\s+automation)?",
+                r"^start\s+(?P<platform>all|linkedin|naukri|indeed|foundit|glassdoor|instahyre|wellfound|unstop|internshala|hirist|universal)(?:\s+bot|\s+automation)?",
+                r"^launch\s+(?P<platform>all|linkedin|naukri|indeed|foundit|glassdoor|instahyre|wellfound|unstop|internshala|hirist|universal)",
+            ],
+        ))
+
+        self.register(PilotTool(
+            name="automation.setup_instahyre_profile",
+            action_type=PilotActionType.START_AUTOMATION,
+            domain="automation",
+            description="Syncs the candidate's JobPilot profile, skills, links, salary, and default resume to InstaHyre.",
+            fast_patterns=[
+                r"^(?:setup|set up|sync|update|configure)\s+instahyre\s+profile$",
+                r"^instahyre\s+(?:setup|sync)\s+profile$",
+            ],
+        ))
+
+        self.register(PilotTool(
+            name="automation.setup_wellfound_profile",
+            action_type=PilotActionType.START_AUTOMATION,
+            domain="automation",
+            description="Syncs the candidate's JobPilot profile, bio, skills, links, and default resume to Wellfound.",
+            fast_patterns=[
+                r"^(?:setup|set up|sync|update|configure)\s+wellfound\s+profile$",
+                r"^wellfound\s+(?:setup|sync)\s+profile$",
+            ],
+        ))
+
+        self.register(PilotTool(
+            name="automation.setup_unstop_profile",
+            action_type=PilotActionType.START_AUTOMATION,
+            domain="automation",
+            description="Syncs the candidate's JobPilot profile, bio, links, and default resume to Unstop.",
+            fast_patterns=[
+                r"^(?:setup|set up|sync|update|configure)\s+unstop\s+profile$",
+                r"^unstop\s+(?:setup|sync)\s+profile$",
+            ],
+        ))
+
+        self.register(PilotTool(
+            name="automation.setup_internshala_profile",
+            action_type=PilotActionType.START_AUTOMATION,
+            domain="automation",
+            description="Syncs the candidate's JobPilot profile, bio, skills, and default resume to Internshala.",
+            fast_patterns=[
+                r"^(?:setup|set up|sync|update|configure)\s+internshala\s+profile$",
+                r"^internshala\s+(?:setup|sync)\s+profile$",
+            ],
+        ))
+
+        self.register(PilotTool(
+            name="automation.setup_hirist_profile",
+            action_type=PilotActionType.START_AUTOMATION,
+            domain="automation",
+            description="Syncs the candidate's JobPilot profile, skills, and default resume to Hirist.",
+            fast_patterns=[
+                r"^(?:setup|set up|sync|update|configure)\s+hirist\s+profile$",
+                r"^hirist\s+(?:setup|sync)\s+profile$",
             ],
         ))
 
