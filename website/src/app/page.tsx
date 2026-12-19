@@ -7,6 +7,7 @@ import { DesktopShowcase } from "@/components/DesktopShowcase";
 import { WorkflowPipeline } from "@/components/WorkflowPipeline";
 import { PlatformGrid } from "@/components/PlatformGrid";
 import { ArchitectureSection } from "@/components/ArchitectureSection";
+import { FayvionAboutSection } from "@/components/FayvionAboutSection";
 import { DownloadsSection } from "@/components/DownloadsSection";
 import { Footer } from "@/components/Footer";
 
@@ -36,6 +37,7 @@ export default function Home() {
           <WorkflowPipeline />
           <PlatformGrid />
           <ArchitectureSection />
+          <FayvionAboutSection />
           <DownloadsSection />
         </div>
       </main>

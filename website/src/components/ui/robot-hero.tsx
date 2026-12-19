@@ -5,7 +5,7 @@ import Image from "next/image";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import { motion, useScroll, useTransform, AnimatePresence } from "framer-motion";
-import { Download, Github, Terminal, Sparkles, ShieldCheck, Send, MessageSquare, Bot, User, CornerDownLeft, Zap, CheckCircle2 } from "lucide-react";
+import { Download, Terminal, Sparkles, ShieldCheck, Send, MessageSquare, Bot, User, CornerDownLeft, Zap, CheckCircle2 } from "lucide-react";
 
 // Robust WebGL availability detection
 function checkWebGLSupport(): boolean {
@@ -838,11 +838,9 @@ export function AntennaNavbar({
     { label: "Platforms", href: "#platforms" },
     { label: "Architecture", href: "#architecture" },
   ],
-  githubHref = "https://github.com/Ahmad01Ansari/JobPilot",
-  downloadHref = "https://github.com/Ahmad01Ansari/JobPilot/releases",
+  downloadHref = "#downloads",
 }: {
   leftItems?: NavItem[];
-  githubHref?: string;
   downloadHref?: string;
 }) {
   const [hoveredIndex, setHoveredIndex] = useState<number | null>(null);
@@ -879,11 +877,11 @@ export function AntennaNavbar({
                   </span>
                   <span className="hidden sm:inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[9px] font-mono font-bold tracking-wider uppercase bg-orange-500/10 text-orange-400 border border-orange-500/30 shadow-[0_0_8px_rgba(255,122,0,0.15)]">
                     <span className="w-1.5 h-1.5 rounded-full bg-orange-safety animate-pulse" />
-                    v0.5.0-beta
+                    v0.5.0
                   </span>
                 </div>
                 <span className="text-[10px] sm:text-[11px] font-mono font-medium text-slate-400 tracking-wide uppercase leading-tight mt-0.5 group-hover:text-slate-300 transition-colors">
-                  Autonomous Cockpit
+                  By Fayvion AI • Autonomous Cockpit
                 </span>
               </div>
             </a>
@@ -916,24 +914,12 @@ export function AntennaNavbar({
           {/* Right Action Buttons */}
           <div className="flex items-center gap-2 sm:gap-3 z-20 shrink-0">
             <a
-              href={githubHref}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="p-2 sm:px-4 sm:py-2 rounded-full bg-slate-900/90 text-slate-300 hover:text-white border border-slate-700 hover:border-slate-500 text-xs sm:text-sm font-semibold transition-all shadow-md backdrop-blur-md flex items-center gap-1.5"
-              title="GitHub Repository"
-            >
-              <Github className="h-4 w-4" />
-              <span className="hidden sm:inline">GitHub</span>
-            </a>
-            <a
               href={downloadHref}
-              target="_blank"
-              rel="noopener noreferrer"
               className="px-4 sm:px-5 py-2 rounded-full bg-orange-safety text-white text-xs sm:text-sm font-black hover:bg-orange-600 transition-colors flex items-center gap-1.5 shadow-[0_0_20px_rgba(255,122,0,0.35)] shrink-0"
             >
               <Download className="h-4 w-4" />
-              <span className="hidden xs:inline sm:inline">Download Beta</span>
-              <span className="inline xs:hidden sm:hidden">Beta</span>
+              <span className="hidden xs:inline sm:inline">Download</span>
+              <span className="inline xs:hidden sm:hidden">Get App</span>
             </a>
           </div>
         </div>
@@ -1113,9 +1099,7 @@ export function RobotHero() {
                 <span>Watch Automation Demos</span>
               </a>
               <a
-                href="https://github.com/Ahmad01Ansari/JobPilot/releases"
-                target="_blank"
-                rel="noopener noreferrer"
+                href="#downloads"
                 className="w-full sm:w-auto text-center px-5 py-3 rounded-lg bg-slate-900 border border-slate-700 text-slate-200 text-sm font-medium hover:text-white hover:border-slate-500 transition-colors flex items-center justify-center gap-2"
               >
                 <Download className="h-4 w-4 text-slate-400" />

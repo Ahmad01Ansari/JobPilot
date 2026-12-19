@@ -3,11 +3,10 @@
 import React, { useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { Download, Menu, X, Zap, Github } from "lucide-react";
+import { Download, Menu, X, Zap } from "lucide-react";
 
 export function Navbar() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const GITHUB_REPO = "https://github.com/Ahmad01Ansari/JobPilot";
 
   return (
     <header className="sticky top-0 z-50 w-full border-b border-obsidian-border bg-obsidian/90 backdrop-blur-md">
@@ -29,7 +28,7 @@ export function Navbar() {
           </Link>
           <span className="hidden sm:inline-flex items-center gap-1.5 rounded-full border border-orange-safety/30 bg-orange-safety/10 px-2.5 py-0.5 text-xs font-mono font-medium text-orange-400">
             <span className="h-1.5 w-1.5 rounded-full bg-orange-safety animate-pulse" />
-            v0.5.0-beta
+            v0.5.0
           </span>
         </div>
 
@@ -64,22 +63,12 @@ export function Navbar() {
 
         {/* Action CTAs */}
         <div className="hidden sm:flex items-center gap-3">
-          <a
-            href={GITHUB_REPO}
-            target="_blank"
-            rel="noreferrer"
-            className="flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900/80 px-3.5 py-2 text-sm font-medium text-slate-300 hover:text-white hover:bg-slate-800 transition-all"
-          >
-            <Github className="h-4 w-4" />
-            <span className="hidden md:inline">GitHub</span>
-          </a>
-
           <Link
             href="#downloads"
             className="flex items-center gap-2 rounded-lg bg-orange-safety px-4 py-2 text-sm font-semibold text-white shadow-sm transition-all hover:bg-orange-hover hover:shadow-orange-safety/25 hover:shadow-lg active:scale-95"
           >
             <Download className="h-4 w-4" />
-            <span>Download Beta</span>
+            <span>Download</span>
           </Link>
         </div>
 
@@ -101,9 +90,9 @@ export function Navbar() {
       {mobileMenuOpen && (
         <div className="lg:hidden border-b border-obsidian-border bg-obsidian-surface px-4 py-4 space-y-3">
           <div className="flex items-center justify-between pb-2 border-b border-slate-700/50">
-            <span className="text-xs font-mono text-slate-400">STATUS: PRIVATE BETA</span>
+            <span className="text-xs font-mono text-slate-400">FAYVION AI // DESKTOP</span>
             <span className="inline-flex items-center gap-1 rounded-full bg-orange-safety/10 px-2 py-0.5 text-xs font-mono text-orange-400">
-              v0.5.0-beta
+              v0.5.0
             </span>
           </div>
           <Link
@@ -165,15 +154,6 @@ export function Navbar() {
               <Download className="h-4 w-4" />
               Download JobPilot
             </Link>
-            <a
-              href={GITHUB_REPO}
-              target="_blank"
-              rel="noreferrer"
-              className="flex w-full items-center justify-center gap-2 rounded-lg border border-slate-700 bg-slate-800 py-2 text-sm font-medium text-slate-300 hover:text-white"
-            >
-              <Github className="h-4 w-4" />
-              GitHub Repository
-            </a>
           </div>
         </div>
       )}

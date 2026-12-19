@@ -1,13 +1,21 @@
 "use client";
 
-import React from "react";
+import React, { useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { Terminal, Shield, Github, Download, Zap } from "lucide-react";
+import { Terminal, Shield, Download, Zap, ExternalLink, Mail, Copy, Check } from "lucide-react";
 
 export function Footer() {
-  const GITHUB_REPO = "https://github.com/Ahmad01Ansari/JobPilot";
-  const GITHUB_RELEASES = "https://github.com/Ahmad01Ansari/JobPilot/releases";
+  const [copied, setCopied] = useState(false);
+  const CONTACT_EMAIL = "jobpilot@fayvionai.com";
+
+  const handleCopyEmail = () => {
+    if (typeof navigator !== "undefined" && navigator.clipboard) {
+      navigator.clipboard.writeText(CONTACT_EMAIL).catch(() => {});
+    }
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+  };
 
   return (
     <footer className="relative z-20 border-t border-slate-800 bg-slate-950 py-14">
@@ -31,13 +39,13 @@ export function Footer() {
               </span>
             </div>
             <p className="max-w-md text-sm text-slate-400 leading-relaxed">
-              Autonomous career discovery and application cockpit. Built with Python and PySide6 for local-first privacy, deterministic Q&A resolution, and human-verified automation.
+              A Fayvion AI product. Autonomous career discovery and application cockpit built with Python and PySide6 for local-first privacy, deterministic Q&amp;A resolution, and human-verified automation.
             </p>
             <div className="flex items-center gap-3 text-xs font-mono text-slate-500 pt-2">
               <span className="h-2 w-2 rounded-full bg-emerald-400" />
-              <span>CORE v0.5.0-beta</span>
+              <span>CORE v0.5.0</span>
               <span>•</span>
-              <span>CHANNEL: private-beta</span>
+              <span>FAYVION AI DESKTOP</span>
             </div>
           </div>
 
@@ -94,25 +102,47 @@ export function Footer() {
               </li>
               <li>
                 <a
-                  href={GITHUB_REPO}
+                  href="https://fayvionai.com"
                   target="_blank"
                   rel="noreferrer"
                   className="hover:text-white transition-colors flex items-center gap-1.5"
                 >
-                  <Github className="h-3.5 w-3.5" />
-                  <span>GitHub Repository</span>
+                  <ExternalLink className="h-3.5 w-3.5 text-orange-safety" />
+                  <span>Fayvion AI (fayvionai.com)</span>
                 </a>
               </li>
               <li>
-                <a
-                  href={GITHUB_RELEASES}
-                  target="_blank"
-                  rel="noreferrer"
+                <div className="flex items-center gap-2">
+                  <a
+                    href={`mailto:${CONTACT_EMAIL}?subject=${encodeURIComponent("JobPilot Inquiry")}`}
+                    className="hover:text-white transition-colors flex items-center gap-1.5"
+                  >
+                    <Mail className="h-3.5 w-3.5 text-cyan-400" />
+                    <span>{CONTACT_EMAIL}</span>
+                  </a>
+                  <button
+                    type="button"
+                    onClick={handleCopyEmail}
+                    aria-label="Copy contact email address"
+                    title="Copy email address"
+                    className="rounded border border-slate-700 bg-slate-900 p-1 text-slate-400 hover:text-white hover:border-slate-600 transition-colors cursor-pointer"
+                  >
+                    {copied ? (
+                      <Check className="h-3 w-3 text-emerald-400" />
+                    ) : (
+                      <Copy className="h-3 w-3" />
+                    )}
+                  </button>
+                </div>
+              </li>
+              <li>
+                <Link
+                  href="#downloads"
                   className="hover:text-white transition-colors flex items-center gap-1.5 text-orange-400"
                 >
                   <Download className="h-3.5 w-3.5" />
                   <span>Download macOS, Windows &amp; Linux</span>
-                </a>
+                </Link>
               </li>
             </ul>
           </div>
@@ -121,7 +151,18 @@ export function Footer() {
 
         {/* Bottom Attribution */}
         <div className="pt-8 flex flex-col sm:flex-row items-center justify-between text-xs text-slate-500 gap-4">
-          <p>© {new Date().getFullYear()} JobPilot Project. All rights reserved.</p>
+          <p>
+            © {new Date().getFullYear()}{" "}
+            <a
+              href="https://fayvionai.com"
+              target="_blank"
+              rel="noreferrer"
+              className="text-slate-300 hover:text-white underline underline-offset-4 transition-colors"
+            >
+              Fayvion AI
+            </a>
+            . JobPilot is a Fayvion AI product. All rights reserved.
+          </p>
           <div className="flex items-center gap-4">
             <Link href="#architecture" className="hover:underline">Privacy &amp; Security</Link>
             <span className="font-mono text-slate-600">•</span>

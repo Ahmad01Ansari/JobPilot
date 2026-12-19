@@ -20,7 +20,7 @@ export function Hero() {
             {/* Pill */}
             <div className="inline-flex items-center gap-2 rounded-full border border-slate-700 bg-obsidian-surface/80 px-3.5 py-1.5 text-xs font-mono text-slate-300 backdrop-blur-md">
               <span className="flex h-2 w-2 rounded-full bg-cyan-pilot" />
-              <span>DESKTOP AUTONOMOUS COCKPIT</span>
+              <span>A FAYVION AI PRODUCT</span>
               <span className="text-slate-600">•</span>
               <span className="text-orange-400 font-semibold">LOCAL-FIRST</span>
             </div>

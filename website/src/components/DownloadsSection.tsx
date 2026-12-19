@@ -1,14 +1,62 @@
 "use client";
 
-import React from "react";
+import React, { useEffect, useState } from "react";
 import Image from "next/image";
 import { Download, CheckCircle2, ExternalLink } from "lucide-react";
+
+interface GitHubAsset {
+  name: string;
+  size: number;
+  browser_download_url: string;
+}
+
+interface ResolvedDownloads {
+  tag: string;
+  releaseUrl: string;
+  linuxAppImage?: GitHubAsset;
+  linuxDeb?: GitHubAsset;
+  windowsSetup?: GitHubAsset;
+  windowsZip?: GitHubAsset;
+  macDmg?: GitHubAsset;
+  macZip?: GitHubAsset;
+}
+
+const REPO_API_URL =
+  "https://api.github.com/repos/Ahmad01Ansari/JobPilot/releases?per_page=1";
+const RELEASES_URL = "https://github.com/Ahmad01Ansari/JobPilot/releases";
+const FALLBACK_TAG = "v0.5.0-beta";
+
+function formatSizeMb(bytes?: number): string {
+  if (!bytes || bytes <= 0) return "";
+  return ` (${(bytes / (1024 * 1024)).toFixed(1)} MB)`;
+}
+
+function resolveAssets(tag: string, releaseUrl: string, assets: GitHubAsset[]): ResolvedDownloads {
+  const find = (predicate: (name: string) => boolean) =>
+    assets.find((a) => predicate(a.name.toLowerCase()));
+
+  return {
+    tag,
+    releaseUrl,
+    linuxAppImage:
+      find((n) => n.endsWith(".appimage") && n.includes("v")) ||
+      find((n) => n.endsWith(".appimage")),
+    linuxDeb:
+      find((n) => n.endsWith(".deb") && !n.includes("latest")) ||
+      find((n) => n.endsWith(".deb")),
+    windowsSetup: find((n) => n.startsWith("jobpilot-setup-") && n.endsWith(".exe")),
+    windowsZip: find((n) => n.includes("windows") && n.endsWith(".zip")),
+    macDmg: find((n) => n.endsWith(".dmg")),
+    macZip: find((n) => n.includes("macos") && n.endsWith(".zip")),
+  };
+}
 
 // Official Microsoft Windows 4-Pane Vector Icon
 function WindowsOfficialIcon({ className = "h-6 w-6" }: { className?: string }) {
   return (
     <svg
       role="img"
+      aria-label="Windows"
       viewBox="0 0 24 24"
       fill="currentColor"
       className={className}
@@ -24,6 +72,7 @@ function AppleOfficialIcon({ className = "h-6 w-6" }: { className?: string }) {
   return (
     <svg
       role="img"
+      aria-label="macOS"
       viewBox="0 0 24 24"
       fill="currentColor"
       className={className}
@@ -35,32 +84,61 @@ function AppleOfficialIcon({ className = "h-6 w-6" }: { className?: string }) {
 }
 
 export function DownloadsSection() {
-  const RELEASES_URL = "https://github.com/Ahmad01Ansari/JobPilot/releases";
+  const [downloads, setDownloads] = useState<ResolvedDownloads>({
+    tag: FALLBACK_TAG,
+    releaseUrl: RELEASES_URL,
+  });
+
+  useEffect(() => {
+    let active = true;
+    fetch(REPO_API_URL, { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((releases) => {
+        if (!active || !Array.isArray(releases) || releases.length === 0) return;
+        const latest = releases[0];
+        const tag = typeof latest.tag_name === "string" ? latest.tag_name : FALLBACK_TAG;
+        const releaseUrl = typeof latest.html_url === "string" ? latest.html_url : RELEASES_URL;
+        const assets: GitHubAsset[] = Array.isArray(latest.assets) ? latest.assets : [];
+        setDownloads(resolveAssets(tag, releaseUrl, assets));
+      })
+      .catch(() => {
+        // Keep static fallback URLs if offline or rate-limited
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const displayTag = downloads.tag.replace(/-beta$/i, "");
+  const linuxPrimaryHref = downloads.linuxAppImage?.browser_download_url || downloads.releaseUrl;
+  const linuxSecondaryHref = downloads.linuxDeb?.browser_download_url || downloads.releaseUrl;
+  const winPrimaryHref = downloads.windowsSetup?.browser_download_url || downloads.releaseUrl;
+  const winSecondaryHref = downloads.windowsZip?.browser_download_url || downloads.releaseUrl;
+  const macPrimaryHref = downloads.macDmg?.browser_download_url || downloads.releaseUrl;
+  const macSecondaryHref = downloads.macZip?.browser_download_url || downloads.releaseUrl;
 
   return (
     <section id="downloads" className="py-20 border-t border-slate-800 bg-slate-950/70 backdrop-blur-[1px]">
       <div className="mx-auto w-full max-w-[1560px] px-4 sm:px-8 lg:px-12">
-        
         {/* Header */}
         <div className="text-center max-w-3xl mx-auto space-y-4">
           <div className="inline-flex items-center gap-2 rounded-full border border-orange-safety/30 bg-orange-safety/10 px-3.5 py-1 text-xs font-mono text-orange-400">
-            OFFICIAL DESKTOP DISTRIBUTION // v0.5.0-beta
+            OFFICIAL DESKTOP DISTRIBUTION // {displayTag}
           </div>
           <h2 className="text-3xl sm:text-4xl font-extrabold text-white tracking-tight">
             Download JobPilot for Windows, macOS &amp; Linux
           </h2>
           <p className="text-base sm:text-lg text-slate-300">
-            Verified release packages for Windows, macOS, and Linux are distributed through our official GitHub Releases repository. Pick your platform package below.
+            Direct desktop installer packages for {displayTag}. Pick your platform below.
           </p>
         </div>
 
         {/* Release Cards Grid */}
         <div className="mt-14 grid grid-cols-1 md:grid-cols-3 gap-6 max-w-7xl mx-auto">
-          
-          {/* Card 1: Linux Releases (Featuring Official Tux Penguin) */}
+          {/* Card 1: Linux Releases */}
           <div className="rounded-2xl border border-slate-700 bg-slate-900/80 p-7 flex flex-col justify-between shadow-xl relative overflow-hidden group hover:border-orange-500/60 transition-all duration-300">
             <div className="absolute top-0 right-0 px-4 py-1.5 bg-emerald-950/80 border-b border-l border-emerald-800 text-[11px] font-mono text-emerald-400 font-semibold rounded-bl-xl">
-              RELEASED
+              {displayTag}
             </div>
 
             <div className="space-y-4">
@@ -112,24 +190,30 @@ export function DownloadsSection() {
 
             <div className="mt-7 pt-5 border-t border-slate-800 space-y-2">
               <a
-                href={RELEASES_URL}
+                href={linuxPrimaryHref}
                 target="_blank"
                 rel="noreferrer"
                 className="flex items-center justify-center gap-2 rounded-xl bg-orange-safety py-3 text-sm font-semibold text-white shadow-md hover:bg-orange-hover transition-colors"
               >
                 <Download className="h-4 w-4" />
-                <span>Download Linux Package on GitHub</span>
+                <span>Download AppImage{formatSizeMb(downloads.linuxAppImage?.size)}</span>
               </a>
-              <p className="text-center text-[11px] font-mono text-slate-500">
-                Direct release assets &amp; SHA-256 checksums available in release tag.
-              </p>
+              <a
+                href={linuxSecondaryHref}
+                target="_blank"
+                rel="noreferrer"
+                className="flex items-center justify-center gap-2 rounded-xl border border-slate-700 bg-slate-950/70 py-2 text-xs font-mono text-slate-300 hover:text-white hover:border-slate-600 transition-colors"
+              >
+                <Download className="h-3.5 w-3.5" />
+                <span>Download .deb Package{formatSizeMb(downloads.linuxDeb?.size)}</span>
+              </a>
             </div>
           </div>
 
           {/* Card 2: Windows Releases */}
           <div className="rounded-2xl border border-slate-700 bg-slate-900/80 p-7 flex flex-col justify-between shadow-xl relative overflow-hidden group hover:border-cyan-500/60 transition-all duration-300">
             <div className="absolute top-0 right-0 px-4 py-1.5 bg-cyan-950/80 border-b border-l border-cyan-800 text-[11px] font-mono text-cyan-400 font-semibold rounded-bl-xl">
-              RELEASED
+              {displayTag}
             </div>
 
             <div className="space-y-4">
@@ -141,7 +225,7 @@ export function DownloadsSection() {
                   <h3 className="text-xl font-bold text-white flex items-center gap-2">
                     Windows (x64)
                   </h3>
-                  <p className="text-xs font-mono text-slate-400">Inno Setup Installer &amp; Portable Exe</p>
+                  <p className="text-xs font-mono text-slate-400">Inno Setup Installer &amp; Portable Zip</p>
                 </div>
               </div>
 
@@ -174,24 +258,30 @@ export function DownloadsSection() {
 
             <div className="mt-7 pt-5 border-t border-slate-800 space-y-2">
               <a
-                href={RELEASES_URL}
+                href={winPrimaryHref}
                 target="_blank"
                 rel="noreferrer"
                 className="flex items-center justify-center gap-2 rounded-xl bg-cyan-600 hover:bg-cyan-500 py-3 text-sm font-semibold text-white shadow-md transition-colors"
               >
                 <Download className="h-4 w-4" />
-                <span>Download Windows Package on GitHub</span>
+                <span>Download Setup (.exe){formatSizeMb(downloads.windowsSetup?.size)}</span>
               </a>
-              <p className="text-center text-[11px] font-mono text-slate-500">
-                Direct release assets &amp; SHA-256 checksums available in release tag.
-              </p>
+              <a
+                href={winSecondaryHref}
+                target="_blank"
+                rel="noreferrer"
+                className="flex items-center justify-center gap-2 rounded-xl border border-slate-700 bg-slate-950/70 py-2 text-xs font-mono text-slate-300 hover:text-white hover:border-slate-600 transition-colors"
+              >
+                <Download className="h-3.5 w-3.5" />
+                <span>Download Portable .zip{formatSizeMb(downloads.windowsZip?.size)}</span>
+              </a>
             </div>
           </div>
 
           {/* Card 3: macOS Releases */}
           <div className="rounded-2xl border border-slate-700 bg-slate-900/80 p-7 flex flex-col justify-between shadow-xl relative overflow-hidden group hover:border-violet-500/60 transition-all duration-300">
             <div className="absolute top-0 right-0 px-4 py-1.5 bg-violet-950/80 border-b border-l border-violet-800 text-[11px] font-mono text-violet-400 font-semibold rounded-bl-xl">
-              RELEASED
+              {displayTag}
             </div>
 
             <div className="space-y-4">
@@ -236,35 +326,39 @@ export function DownloadsSection() {
 
             <div className="mt-7 pt-5 border-t border-slate-800 space-y-2">
               <a
-                href={RELEASES_URL}
+                href={macPrimaryHref}
                 target="_blank"
                 rel="noreferrer"
                 className="flex items-center justify-center gap-2 rounded-xl bg-violet-600 hover:bg-violet-500 py-3 text-sm font-semibold text-white shadow-md transition-colors"
               >
                 <Download className="h-4 w-4" />
-                <span>Download macOS Package on GitHub</span>
+                <span>Download .dmg Installer{formatSizeMb(downloads.macDmg?.size)}</span>
               </a>
-              <p className="text-center text-[11px] font-mono text-slate-500">
-                Direct release assets &amp; SHA-256 checksums available in release tag.
-              </p>
+              <a
+                href={macSecondaryHref}
+                target="_blank"
+                rel="noreferrer"
+                className="flex items-center justify-center gap-2 rounded-xl border border-slate-700 bg-slate-950/70 py-2 text-xs font-mono text-slate-300 hover:text-white hover:border-slate-600 transition-colors"
+              >
+                <Download className="h-3.5 w-3.5" />
+                <span>Download Portable .zip{formatSizeMb(downloads.macZip?.size)}</span>
+              </a>
             </div>
           </div>
-
         </div>
 
         {/* Global Release Hub Footer Callout */}
         <div className="mt-12 text-center">
           <a
-            href={RELEASES_URL}
+            href={downloads.releaseUrl}
             target="_blank"
             rel="noreferrer"
             className="inline-flex items-center gap-2 text-sm font-mono text-slate-400 hover:text-white transition-colors"
           >
-            <span>View All Released Tags & Artifacts on GitHub</span>
+            <span>View Checksums (SHA256SUMS.txt) &amp; Release Archive ({displayTag})</span>
             <ExternalLink className="h-3.5 w-3.5 text-orange-safety" />
           </a>
         </div>
-
       </div>
     </section>
   );

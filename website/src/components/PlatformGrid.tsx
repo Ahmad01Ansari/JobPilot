@@ -1,7 +1,77 @@
 "use client";
 
 import React, { useState } from "react";
-import { CheckCircle2, Clock, Globe, Shield, Cpu, ExternalLink, ArrowRight, Layers, Sparkles } from "lucide-react";
+import Image from "next/image";
+import { Globe, Shield, Cpu, ExternalLink, ArrowRight, Layers, Sparkles } from "lucide-react";
+
+const PORTAL_ICON_IDS = new Set([
+  "linkedin",
+  "naukri",
+  "indeed",
+  "glassdoor",
+  "foundit",
+  "instahyre",
+  "wellfound",
+  "hirist",
+  "internshala",
+  "unstop",
+]);
+
+function PlatformBrandIcon({ id, name, brandColor }: { id: string; name: string; brandColor: string }) {
+  if (PORTAL_ICON_IDS.has(id)) {
+    return (
+      <div
+        className="h-9 w-9 rounded-lg border border-slate-700/80 bg-white/95 flex items-center justify-center p-1.5 shrink-0 shadow-sm"
+        style={{ boxShadow: `0 0 12px ${brandColor}28` }}
+      >
+        <Image
+          src={`/platform_icons/${id}.png`}
+          alt={`${name} icon`}
+          width={24}
+          height={24}
+          className="h-6 w-6 object-contain"
+        />
+      </div>
+    );
+  }
+
+  return (
+    <div
+      className="h-9 w-9 rounded-lg border flex items-center justify-center shrink-0 shadow-sm"
+      style={{
+        borderColor: `${brandColor}50`,
+        backgroundColor: `${brandColor}18`,
+        color: brandColor,
+      }}
+      aria-hidden="true"
+    >
+      {id === "greenhouse" && (
+        <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2.1">
+          <path d="M12 3c4.5 3.2 6.5 7 6.5 11a6.5 6.5 0 1 1-13 0c0-4 2-7.8 6.5-11Z" />
+          <path d="M12 10v10" />
+        </svg>
+      )}
+      {id === "lever" && (
+        <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M7 5v14h10" />
+          <circle cx="15" cy="9" r="2.2" />
+        </svg>
+      )}
+      {id === "workday" && (
+        <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M5 9a7 7 0 0 1 14 0" />
+          <path d="M4 13l3 6 5-4 5 4 3-6" />
+        </svg>
+      )}
+      {id === "ashby" && (
+        <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M12 4 4.5 20h3.3l1.7-3.8h5L16.2 20h3.3L12 4Z" />
+          <path d="M10.4 13h3.2" />
+        </svg>
+      )}
+    </div>
+  );
+}
 
 interface PlatformItem {
   id: string;
@@ -62,8 +132,58 @@ const JOB_PORTALS: PlatformItem[] = [
     badge: "Beta Integration",
     badgeType: "beta",
     summary: "Job discovery and apply adapter currently undergoing community testing and calibration.",
-    metrics: "Beta Telemetry • Testing",
+    metrics: "Search Parser • Session Sync",
     capabilities: ["Session checker", "Search parser", "Continuous calibration"],
+  },
+  {
+    id: "instahyre",
+    name: "InstaHyre",
+    brandColor: "#14b8a6",
+    badge: "Verified Operational",
+    badgeType: "verified",
+    summary: "Automated profile sync, curated tech-role discovery, and one-click application submission.",
+    metrics: "Profile Sync • Curated Feed",
+    capabilities: ["Profile sync", "Skill matching", "Rate-safe apply"],
+  },
+  {
+    id: "wellfound",
+    name: "Wellfound (AngelList)",
+    brandColor: "#ec4899",
+    badge: "Verified Operational",
+    badgeType: "verified",
+    summary: "Startup job discovery, equity/salary filtering, and direct founder-note application workflows.",
+    metrics: "Startup Roles • Founder Notes",
+    capabilities: ["Startup filters", "Pitch note injection", "Profile sync"],
+  },
+  {
+    id: "hirist",
+    name: "Hirist",
+    brandColor: "#38bdf8",
+    badge: "Verified Operational",
+    badgeType: "verified",
+    summary: "Tech-focused role filtering, skill tag alignment, and automated application tracking.",
+    metrics: "Tech Stack • Fast Apply",
+    capabilities: ["Tech stack tags", "Profile sync", "Status audit"],
+  },
+  {
+    id: "internshala",
+    name: "Internshala",
+    brandColor: "#06b6d4",
+    badge: "Verified Operational",
+    badgeType: "verified",
+    summary: "Structured internship and early-career automation with screening question resolution.",
+    metrics: "Early Career • Q&A Grounded",
+    capabilities: ["Screening Q&A", "Resume sync", "Duplicate guard"],
+  },
+  {
+    id: "unstop",
+    name: "Unstop",
+    brandColor: "#f97316",
+    badge: "Verified Operational",
+    badgeType: "verified",
+    summary: "Campus, hackathon, and early-career job discovery paired with profile synchronization.",
+    metrics: "Opportunities • Profile Sync",
+    capabilities: ["Role discovery", "Profile sync", "Audit trail"],
   },
 ];
 
@@ -132,36 +252,13 @@ function PlatformCard({ item }: { item: PlatformItem }) {
         }}
       />
 
-      {/* Top Header: Brand Name + Status Badge */}
+      {/* Top Header: Real Platform Icon + Full Name */}
       <div className="flex-1 flex flex-col">
-        <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-800/80">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <span
-              className="h-3 w-3 rounded-full shrink-0 transition-transform group-hover:scale-125"
-              style={{
-                backgroundColor: item.brandColor,
-                boxShadow: `0 0 10px ${item.brandColor}`,
-              }}
-            />
-            <h3 className="font-bold text-white text-base sm:text-lg tracking-tight group-hover:text-slate-100 transition-colors truncate">
-              {item.name}
-            </h3>
-          </div>
-
-          <span
-            className={`inline-flex items-center gap-1.5 text-[10px] font-mono px-2 py-0.5 rounded-full border shrink-0 whitespace-nowrap ${
-              item.badgeType === "verified"
-                ? "border-emerald-500/30 text-emerald-400 bg-emerald-950/40"
-                : "border-amber-500/30 text-amber-400 bg-amber-950/40"
-            }`}
-          >
-            <span
-              className={`h-1.5 w-1.5 rounded-full ${
-                item.badgeType === "verified" ? "bg-emerald-400 animate-pulse" : "bg-amber-400"
-              }`}
-            />
-            <span>{item.badge}</span>
-          </span>
+        <div className="flex items-center gap-3 pb-3 border-b border-slate-800/80">
+          <PlatformBrandIcon id={item.id} name={item.name} brandColor={item.brandColor} />
+          <h3 className="font-bold text-white text-base sm:text-[17px] tracking-tight group-hover:text-slate-100 transition-colors leading-snug">
+            {item.name}
+          </h3>
         </div>
 
         {/* Core Summary */}
@@ -279,7 +376,7 @@ export function PlatformGrid() {
                 </h3>
               </div>
               <span className="text-[11px] font-mono text-slate-400">
-                5 Engines • Real-Time Discovery &amp; Apply
+                {JOB_PORTALS.length} Engines • Real-Time Discovery &amp; Apply
               </span>
             </div>
 
@@ -321,7 +418,7 @@ export function PlatformGrid() {
           <div className="flex items-center gap-3">
             <Shield className="h-5 w-5 text-emerald-400 shrink-0" />
             <p className="text-slate-300">
-              <strong className="text-white">Deterministic Execution:</strong> All 9 platform automations run through local browser sessions using your master candidate profile. Credentials never leave your machine.
+              <strong className="text-white">Deterministic Execution:</strong> All {JOB_PORTALS.length + ENTERPRISE_ATS.length} platform automations run through local browser sessions using your master candidate profile. Credentials never leave your machine.
             </p>
           </div>
           <a

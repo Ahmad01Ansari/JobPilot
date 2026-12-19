@@ -32,8 +32,9 @@ export default {
         },
       },
       fontFamily: {
-        sans: ["var(--font-geist-sans)", "Inter", "-apple-system", "sans-serif"],
-        mono: ["var(--font-geist-mono)", "JetBrains Mono", "monospace"],
+        display: ["var(--font-display)", "sans-serif"],
+        sans: ["var(--font-sans)", "-apple-system", "sans-serif"],
+        mono: ["var(--font-mono)", "monospace"],
       },
     },
   },
