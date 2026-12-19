@@ -59,6 +59,9 @@ export function Navbar() {
           <Link href="#downloads" className="transition-colors hover:text-white">
             Downloads
           </Link>
+          <Link href="/docs" className="transition-colors hover:text-white text-cyan-400">
+            Docs
+          </Link>
         </nav>
 
         {/* Action CTAs */}

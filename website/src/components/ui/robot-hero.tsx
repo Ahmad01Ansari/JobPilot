@@ -837,6 +837,7 @@ export function AntennaNavbar({
     { label: "Cockpit", href: "#showcase" },
     { label: "Platforms", href: "#platforms" },
     { label: "Architecture", href: "#architecture" },
+    { label: "Docs", href: "/docs" },
   ],
   downloadHref = "#downloads",
 }: {

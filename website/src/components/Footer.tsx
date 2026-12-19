@@ -81,6 +81,11 @@ export function Footer() {
                   Desktop Releases
                 </Link>
               </li>
+              <li>
+                <Link href="/docs" className="hover:text-white transition-colors text-cyan-400">
+                  Documentation (/docs)
+                </Link>
+              </li>
             </ul>
           </div>
 
