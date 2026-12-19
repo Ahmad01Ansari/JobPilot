@@ -235,7 +235,8 @@ class ThemeManager:
             selection-background-color: {tokens["primary"]};
         }}
         QLineEdit:focus, QTextEdit:focus, QPlainTextEdit:focus, QComboBox:focus, QSpinBox:focus, QDoubleSpinBox:focus {{
-            border-color: {tokens["primary"]};
+            border: 2px solid {tokens["primary"]};
+            padding: 7px 11px;
         }}
         QSpinBox, QDoubleSpinBox {{
             padding-right: 20px;
@@ -473,8 +474,9 @@ class ThemeManager:
             border-bottom: 1px solid {tokens["border"]};
         }}
         TopBar QLabel#TopBarTitle {{
-            font-size: 16px;
+            font-size: 17px;
             font-weight: 700;
+            letter-spacing: -0.2px;
             color: {tokens["text"]};
             background: transparent;
             border: none;
@@ -483,7 +485,7 @@ class ThemeManager:
             background-color: {tokens["surface_alt"]};
             color: {tokens["text_muted"]};
             border: 1px solid {tokens["border_light"]};
-            border-radius: 18px;
+            border-radius: 10px;
             padding: 7px 14px;
             font-size: 12px;
             font-weight: 500;
@@ -506,8 +508,8 @@ class ThemeManager:
             background-color: {tokens["surface_alt"]};
             color: {tokens["text_muted"]};
             border: 1px solid {tokens["border_light"]};
-            border-radius: 16px;
-            padding: 5px 12px;
+            border-radius: 8px;
+            padding: 6px 14px;
             font-size: 12px;
             font-weight: 600;
         }}
@@ -515,8 +517,8 @@ class ThemeManager:
             background-color: {tokens["surface_alt"]};
             color: {tokens["text"]};
             border: 1px solid {tokens["border_light"]};
-            border-radius: 16px;
-            padding: 5px 14px;
+            border-radius: 8px;
+            padding: 6px 14px;
             font-size: 12px;
             font-weight: 600;
         }}
@@ -531,7 +533,7 @@ class ThemeManager:
         TopBar QPushButton#TopBarAboutBtn:focus,
         TopBar QPushButton#TopBarProfileBtn:focus {{
             border: 2px solid {tokens["primary"]};
-            padding: 4px 11px;
+            padding: 5px 13px;
         }}
         TopBar QFrame#UserPill {{
             background-color: {tokens["surface_alt"]};

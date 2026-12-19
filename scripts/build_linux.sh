@@ -60,7 +60,7 @@ Version=1.0
 Type=Application
 Name=JobPilot
 GenericName=Autonomous Job Search & Application Bot
-Comment=AI-powered desktop recruitment management application
+Comment=JobPilot by Fayvion AI — AI-powered desktop recruitment management application
 Exec=JobPilot
 Icon=jobpilot
 Terminal=false
@@ -153,7 +153,7 @@ Version=1.0
 Type=Application
 Name=JobPilot
 GenericName=Autonomous Job Search & Application Cockpit
-Comment=AI-powered desktop recruitment management application
+Comment=JobPilot by Fayvion AI — AI-powered desktop recruitment management application
 Exec=/usr/bin/jobpilot
 Icon=jobpilot
 Terminal=false
@@ -169,8 +169,8 @@ Version: ${APP_VERSION}
 Section: utils
 Priority: optional
 Architecture: amd64
-Maintainer: JobPilot Team <support@jobpilot.local>
-Description: JobPilot - Autonomous Job Application Cockpit
+Maintainer: Fayvion AI <jobpilot@fayvionai.com>
+Description: JobPilot by Fayvion AI - Autonomous Job Application Cockpit
  JobPilot is an AI-powered desktop automation platform for continuous
  job discovery, qualification scoring, and autonomous application submission
  across LinkedIn, Naukri, Indeed, Glassdoor, and Foundit.

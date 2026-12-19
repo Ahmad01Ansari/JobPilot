@@ -168,9 +168,23 @@ class OutreachAIService:
                     temperature=0.2,
                 )
                 if refined and refined.strip():
+                    from app.services.ai.fact_grounding_gate import FactGroundingGate
+
+                    refined_text = refined.strip()
+                    grounding = FactGroundingGate().verify(
+                        generated_text=refined_text,
+                        source_texts=[clean_body, user_req, company_name or "", job_title or ""],
+                    )
+                    if not grounding.passed:
+                        logger.warning(
+                            "FactGroundingGate flagged refined outreach draft: %s",
+                            "; ".join(grounding.warnings),
+                        )
                     return {
-                        "body_text": refined.strip(),
+                        "body_text": refined_text,
                         "source": "ai",
+                        "grounding_passed": grounding.passed,
+                        "grounding_warnings": grounding.warnings,
                     }
         except Exception as e:
             logger.warning("AI refine failed: %s", e)

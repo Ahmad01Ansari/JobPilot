@@ -81,7 +81,7 @@ mkdir -p "$DMG_STAGE"
 cp -R "dist/JobPilot.app" "$DMG_STAGE/"
 ln -s /Applications "$DMG_STAGE/Applications"
 cat > "$DMG_STAGE/HOW TO INSTALL.txt" <<'EOF'
-JobPilot Desktop — macOS Installation
+JobPilot by Fayvion AI — macOS Installation
 
 1. Drag "JobPilot.app" into the "Applications" folder right next to it.
 2. Open JobPilot from your Applications folder (or Spotlight).

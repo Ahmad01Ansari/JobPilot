@@ -8,21 +8,21 @@
 <h1 align="center">JobPilot</h1>
 
 <p align="center">
-  <b>Autonomous Career Navigation & Multi-Platform Job Application Autopilot</b><br>
-  <i>Unified multi-platform automation across LinkedIn, Naukri, Indeed, Glassdoor, Foundit, and Universal ATS portals.</i>
+  <b>A <a href="https://fayvionai.com/">Fayvion AI</a> Product — Autonomous Career Navigation & Multi-Platform Job Application Autopilot</b><br>
+  <i>Unified multi-platform automation across LinkedIn, Naukri, Indeed, Glassdoor, Foundit, InstaHyre, Wellfound, Unstop, Internshala, Hirist, and Universal ATS portals.</i>
 </p>
 
 <p align="center">
-  <a href="https://jobpilot-automation.vercel.app/"><img src="https://img.shields.io/badge/Live_Site-jobpilot--automation.vercel.app-ff7a00.svg" alt="Live Website"></a>
-  <a href="https://github.com/Ahmad01Ansari/JobPilot/releases"><img src="https://img.shields.io/badge/Release-v0.4.5--beta-orange.svg" alt="Release"></a>
+  <a href="https://jobpilot.fayvionai.com/"><img src="https://img.shields.io/badge/Live_Site-jobpilot.fayvionai.com-ff7a00.svg" alt="Live Website"></a>
+  <a href="https://github.com/Ahmad01Ansari/JobPilot/releases"><img src="https://img.shields.io/badge/Release-v0.5.0--beta-orange.svg" alt="Release"></a>
   <a href="https://www.python.org/downloads/release/python-3110/"><img src="https://img.shields.io/badge/Python-3.11-blue.svg" alt="Python"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-green.svg" alt="License"></a>
-  <a href="#downloads--installation"><img src="https://img.shields.io/badge/Platform-Windows%20%7C%20Ubuntu%20Linux-lightgrey.svg" alt="Platform"></a>
+  <a href="#downloads--installation"><img src="https://img.shields.io/badge/Platform-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey.svg" alt="Platform"></a>
   <a href="docs/branding/BRAND_GUIDELINES.md"><img src="https://img.shields.io/badge/Brand-Guidelines-blueviolet.svg" alt="Brand Guidelines"></a>
 </p>
 
 <p align="center">
-  🌐 <b>Live Interactive Product Showcase:</b> <a href="https://jobpilot-automation.vercel.app/">https://jobpilot-automation.vercel.app/</a>
+  🌐 <b>Live Interactive Product Showcase:</b> <a href="https://jobpilot.fayvionai.com/">https://jobpilot.fayvionai.com/</a>
 </p>
 
 ---

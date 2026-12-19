@@ -22,10 +22,10 @@ class TopBar(QWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
-        self.setFixedHeight(56)
+        self.setFixedHeight(60)
 
         layout = QHBoxLayout(self)
-        layout.setContentsMargins(16, 0, 20, 0)
+        layout.setContentsMargins(20, 0, 24, 0)
         layout.setSpacing(12)
 
         # Current Page Title
@@ -66,7 +66,7 @@ class TopBar(QWidget):
         self.btn_about = QPushButton(" About")
         self.btn_about.setObjectName("TopBarAboutBtn")
         self.btn_about.setCursor(Qt.PointingHandCursor)
-        self.btn_about.setToolTip("About JobPilot & Platform Specs")
+        self.btn_about.setToolTip("About JobPilot by Fayvion AI & System Doctor")
         self.btn_about.setIconSize(QSize(14, 14))
         self.btn_about.clicked.connect(self.about_clicked.emit)
         layout.addWidget(self.btn_about)

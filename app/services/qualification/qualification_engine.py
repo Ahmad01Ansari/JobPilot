@@ -24,6 +24,7 @@ from app.services.dto.qualification_enums import (
 )
 from app.services.qualification.experience_parser import ExperienceParser
 from app.services.qualification.hard_filter_evaluator import HardFilterEvaluator
+from app.services.qualification.liveness_checker import JobLivenessChecker, LivenessStatus
 from app.services.qualification.skill_matcher import BaseSkillMatcher, SynonymSkillMatcher
 
 
@@ -62,6 +63,23 @@ class QualificationEngine:
                 evaluation_status=EvaluationStatus.INSUFFICIENT_DATA,
                 ai_status=AIStatus.NOT_REQUESTED,
                 recommendation="Job is missing title or company information.",
+                evaluated_at=now,
+            )
+
+        liveness = JobLivenessChecker().check_text(f"{title}\n{desc}")
+        if liveness.status == LivenessStatus.EXPIRED:
+            return QualificationResultDTO(
+                job_id=job.job_id,
+                score=0,
+                decision=QualificationDecision.REJECTED,
+                confidence=1.0,
+                evaluation_status=EvaluationStatus.SUCCESS,
+                ai_status=AIStatus.NOT_REQUESTED,
+                hard_filter_failures=[
+                    {"rule": "posting_liveness", "reason": liveness.reason}
+                ],
+                negative_reasons=[f"Posting expired/closed: {liveness.reason}"],
+                recommendation="Posting appears closed or expired; skipped automatically.",
                 evaluated_at=now,
             )
 

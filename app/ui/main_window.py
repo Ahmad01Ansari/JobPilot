@@ -39,7 +39,8 @@ class MainWindow(QMainWindow):
         self.page_index_map: Dict[str, int] = {}
         self.view_instances: Dict[str, QWidget] = {}
 
-        self.setWindowTitle("JobPilot — Desktop Job Automation Platform")
+        from app.version import PRODUCT_BYLINE
+        self.setWindowTitle(f"{PRODUCT_BYLINE} — Desktop Job Automation Platform")
         app_icon = ThemeManager.get_app_icon()
         if not app_icon.isNull():
             self.setWindowIcon(app_icon)

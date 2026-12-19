@@ -46,6 +46,17 @@ from app.ui.main_window import MainWindow
 
 def main() -> int:
     """Initializes and runs the JobPilot Desktop Application."""
+    if "--doctor" in sys.argv:
+        import json
+        from app.services.system_doctor import DoctorCheckStatus, SystemDoctorService
+
+        report = SystemDoctorService().run_all()
+        if "--json" in sys.argv:
+            print(json.dumps(report.to_dict(), indent=2))
+        else:
+            print(report.format_text())
+        return 1 if report.overall_status == DoctorCheckStatus.FAIL else 0
+
     try:
         from modules.open_chrome import ensure_ssl_certificates
         ensure_ssl_certificates()

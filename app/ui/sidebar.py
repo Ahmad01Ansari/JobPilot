@@ -305,13 +305,13 @@ class SidebarHeader(QWidget):
                 border: none;
             }}
         """)
-        self.sub_label = QLabel("JOB AUTOMATION")
+        self.sub_label = QLabel("BY FAYVION AI")
         self.sub_label.setStyleSheet(f"""
             QLabel {{
-                font-size: 9px;
-                font-weight: 700;
+                font-size: 10px;
+                font-weight: 600;
                 color: {COLORS.get('primary', '#FF5F15')};
-                letter-spacing: 1.0px;
+                letter-spacing: 0.6px;
                 background: transparent;
                 border: none;
             }}
@@ -337,7 +337,7 @@ class SidebarHeader(QWidget):
         if collapsed:
             self.layout().setContentsMargins(6, 0, 6, 0)
             self.layout().setSpacing(4)
-            self.logo_badge.setToolTip("JobPilot — Click to expand")
+            self.logo_badge.setToolTip("JobPilot by Fayvion AI — Click to expand")
         else:
             self.layout().setContentsMargins(8, 0, 8, 0)
             self.layout().setSpacing(6)

@@ -125,5 +125,6 @@ if sys.platform == "darwin":
             "LSApplicationCategoryType": "public.app-category.productivity",
             "LSMinimumSystemVersion": "11.0.0",
             "LSMultipleInstancesProhibited": True,
+            "NSHumanReadableCopyright": "Copyright © 2026 Fayvion AI. All rights reserved.",
         },
     )

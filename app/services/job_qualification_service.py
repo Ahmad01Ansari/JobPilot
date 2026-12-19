@@ -111,8 +111,13 @@ class JobQualificationService:
         # 1. Deterministic evaluation
         result = self.engine.qualify(job=job_input, context=context)
 
-        # 2. Optional semantic AI enhancement
-        if use_ai and result.evaluation_status == EvaluationStatus.SUCCESS:
+        # 2. Optional semantic AI enhancement (skip if posting is expired/closed)
+        is_expired = any(
+            f.get("rule") == "posting_liveness"
+            for f in (result.hard_filter_failures or [])
+            if isinstance(f, dict)
+        )
+        if use_ai and result.evaluation_status == EvaluationStatus.SUCCESS and not is_expired:
             result = self.ai_advisor.enhance(base_result=result, job=job_input, context=context)
 
         # 3. Persist evaluation history in database

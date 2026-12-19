@@ -16,7 +16,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 from app.ui.theme import COLORS, ThemeManager
-from app.version import VERSION
+from app.version import COMPANY_NAME, PRODUCT_BYLINE, VERSION
 
 
 class AboutDialog(QDialog):
@@ -24,7 +24,7 @@ class AboutDialog(QDialog):
 
     def __init__(self, parent: Optional[QWidget] = None):
         super().__init__(parent)
-        self.setWindowTitle("About JobPilot")
+        self.setWindowTitle(f"About {PRODUCT_BYLINE}")
         self.setMinimumSize(580, 440)
         self.resize(650, 500)
         self.setModal(True)
@@ -101,7 +101,9 @@ class AboutDialog(QDialog):
         t_row.addStretch()
         title_col.addLayout(t_row)
 
-        lbl_tagline = QLabel("Autonomous Cross-Platform Job Application & Intelligence Platform")
+        lbl_tagline = QLabel(
+            f"A {COMPANY_NAME} Product • Autonomous Cross-Platform Job Application & Intelligence Platform"
+        )
         lbl_tagline.setWordWrap(True)
         lbl_tagline.setStyleSheet(f"""
             font-size: 12px;
@@ -145,7 +147,9 @@ class AboutDialog(QDialog):
         py_ver = f"{sys.version_info.major}.{sys.version_info.minor}.{sys.version_info.micro}"
         os_info = f"{platform.system()} {platform.release()} ({platform.machine()})"
 
-        lbl_telemetry = QLabel(f"Python {py_ver} • PySide6 GUI • SQLite WAL • {os_info}")
+        lbl_telemetry = QLabel(
+            f"© 2026 {COMPANY_NAME} • Python {py_ver} • PySide6 GUI • SQLite WAL • {os_info}"
+        )
         lbl_telemetry.setAlignment(Qt.AlignCenter)
         lbl_telemetry.setStyleSheet(f"font-size: 10px; color: {COLORS.get('text_dark', '#6E7681')};")
         layout.addWidget(lbl_telemetry)
@@ -193,6 +197,12 @@ class AboutDialog(QDialog):
         """)
         btn_export.clicked.connect(self._on_export_diagnostics)
         btn_row.addWidget(btn_export)
+
+        btn_doctor = QPushButton("Run System Doctor")
+        btn_doctor.setCursor(Qt.PointingHandCursor)
+        btn_doctor.setStyleSheet(btn_export.styleSheet())
+        btn_doctor.clicked.connect(self._on_run_doctor)
+        btn_row.addWidget(btn_doctor)
 
         btn_row.addStretch()
 
@@ -287,3 +297,16 @@ class AboutDialog(QDialog):
                 "Export Failed",
                 f"Failed to generate diagnostic report:\n\n{str(e)}",
             )
+
+    def _on_run_doctor(self) -> None:
+        """Runs System Doctor prerequisite checks and displays the result."""
+        from app.services.system_doctor import DoctorCheckStatus, SystemDoctorService
+
+        report = SystemDoctorService().run_all()
+        summary = report.format_text()
+        if report.overall_status == DoctorCheckStatus.FAIL:
+            QMessageBox.critical(self, "System Doctor — Action Required", summary)
+        elif report.overall_status == DoctorCheckStatus.WARN:
+            QMessageBox.warning(self, "System Doctor — Warnings Detected", summary)
+        else:
+            QMessageBox.information(self, "System Doctor — All Checks Passed", summary)
